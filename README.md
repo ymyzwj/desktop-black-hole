@@ -1,6 +1,6 @@
 # 桌面黑洞
 
-始终置顶的 Windows 桌面叠加层：一个可以拖动的黑洞。附近的壁纸和文件图标以后会被引力透镜弯曲；文件拖进去或靠近后，可以吸入并送进回收站。打开黑洞进入「量子清理」：选磁盘、扫描、列出提议、用户确认，然后送进回收站。
+始终置顶的 Windows 桌面叠加层：一个可以拖动的黑洞。附近的壁纸和文件图标以后会被引力透镜弯曲；文件拖进去或靠近后，可以吸入并送进回收站。打开黑洞进入「量子清理」：和助手对话、选磁盘、扫描、逐项勾选清单，用户确认后才送进回收站。
 
 这一版是给队友合并用的地基。
 
@@ -31,6 +31,8 @@ dotnet test DesktopBlackHole.sln -c Release --no-build
 ```
 
 启动后，屏幕中央是占位黑洞（黑圆加橙色吸积环）。圆内可以拖动。圆外的透明区域把点击还给桌面。双击圆，或右键「量子清理」打开面板。右键「退出」关闭程序。把文件拖到圆上会先询问，确认后才送入回收站。
+
+量子清理是对话式面板：「量子」先说明规则，选盘后出现用户气泡，扫描期间显示「正在回复 / 正在理解你的意思...」，随后列出候选清单。系统盘不预选、不提供「全选」，需审阅项始终要自己勾。「黑洞」页签只关闭面板回到叠加层，不另开页面。
 
 ## 结构
 
@@ -100,7 +102,7 @@ flowchart LR
 | --- | --- | --- |
 | 引力透镜 | `PlaceholderGravitationalLens`，叠加层用椭圆占位 | 实现 `IGravitationalLens`，在 `App.xaml.cs` 换上。把 D3D / 合成画面放进 `OverlayWindow` 的 `LensHost`。每帧壳会写 `LensParameters` 并调用 `Render`。HLSL 合约在 `src/DesktopBlackHole.Shaders/GravitationalLens.hlsl` 的 `DistortUv`。 |
 | 吸入动画 | `ImmediateSuctionAnimation`，调用后立刻完成 | 实现 `ISuctionAnimation`。只做表现，不要移动或删除文件。`Play` 可以同步完成。 |
-| 量子清理 | 可用面板，脚本台词 `ScriptedCleanupNarrator` | 新的提议实现 `ICleanupScanner`，加进 `App.xaml.cs` 的扫描器列表。不要在扫描器里删除。台词可替换 `ICleanupNarrator`。 |
+| 量子清理 | 对话面板，脚本台词 `ScriptedCleanupNarrator` | 新的提议实现 `ICleanupScanner`，加进 `App.xaml.cs` 的扫描器列表。不要在扫描器里删除。台词可替换 `ICleanupNarrator`；欢迎、选盘、扫描、扫描后和确认后的节奏都从这里出。 |
 | 美术 | `assets/` 为空，缺失也能启动 | 按 `assets/README.md` 放文件。加载器尚未接上，不要为了占位图去改网关。 |
 
 着色器和动画的电影效果不在这一版里做。占位是为了让那两部分可以直接落进来。
