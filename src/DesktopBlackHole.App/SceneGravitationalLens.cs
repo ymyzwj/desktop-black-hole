@@ -140,15 +140,21 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
             _scene = new byte[_stride * height];
         }
 
-        var topLeft = window.PointToScreen(new Point(0, 0));
-        var bottomRight = window.PointToScreen(new Point(window.ActualWidth, window.ActualHeight));
-        var x = (int)Math.Round(topLeft.X);
-        var y = (int)Math.Round(topLeft.Y);
-        var captureWidth = Math.Max(1, (int)Math.Round(bottomRight.X - topLeft.X));
-        var captureHeight = Math.Max(1, (int)Math.Round(bottomRight.Y - topLeft.Y));
-        if (captureWidth != width || captureHeight != height)
+        // GetWindowRect 是物理像素，和 BitBlt 一致。PointToScreen 在部分缩放下会偏，造成透镜对错壁纸。
+        int x;
+        int y;
+        if (hwnd != IntPtr.Zero && DesktopScreenCapture.TryGetWindowScreenRect(hwnd, out x, out y, out var captureWidth, out var captureHeight))
         {
-            // 仍按位图尺寸截；偏差一像素时宁愿对准左上角。
+            if (captureWidth != width || captureHeight != height)
+            {
+                // 仍按位图尺寸截；偏差一像素时宁愿对准左上角。
+            }
+        }
+        else
+        {
+            var topLeft = window.PointToScreen(new Point(0, 0));
+            x = (int)Math.Round(topLeft.X);
+            y = (int)Math.Round(topLeft.Y);
         }
 
         return DesktopScreenCapture.TryCaptureBgra(x, y, width, height, _scene, _stride);

@@ -33,7 +33,8 @@
       </Ellipse.Fill>
     </Ellipse>
     <Ellipse x:Name="PlaceholderHorizon" Width="156" Height="156" Fill="#F2050505" Stroke="#FFFF8A2A" StrokeThickness="5" IsHitTestVisible="False"/>
-    <TextBlock Text="清理"
+    <TextBlock x:Name="PlaceholderLabel"
+               Text="清理"
                Foreground="#FFFFB060"
                FontSize="16"
                HorizontalAlignment="Center"
