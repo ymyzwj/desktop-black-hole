@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="桌面黑洞"
-        Width="360"
-        Height="360"
+        Width="200"
+        Height="200"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -14,6 +14,7 @@
         AllowDrop="True"
         FontFamily="Microsoft YaHei UI, Segoe UI"
         PreviewDragOver="OnPreviewDragOver"
+        DragLeave="OnDragLeave"
         Drop="OnFileDrop"
         MouseLeftButtonDown="OnMouseLeftButtonDown"
         MouseLeftButtonUp="OnMouseLeftButtonUp"
@@ -23,7 +24,7 @@
   <Grid>
     <!-- 透镜画面。不接收点击，命中测试只认事件视界。 -->
     <Grid x:Name="LensHost" IsHitTestVisible="False"/>
-    <Ellipse x:Name="PlaceholderDisk" Width="173" Height="173" IsHitTestVisible="False">
+    <Ellipse x:Name="PlaceholderDisk" Width="116" Height="116" IsHitTestVisible="False">
       <Ellipse.Fill>
         <RadialGradientBrush>
           <GradientStop Color="#00FF6A00" Offset="0.42"/>
@@ -32,14 +33,14 @@
         </RadialGradientBrush>
       </Ellipse.Fill>
     </Ellipse>
-    <Ellipse x:Name="PlaceholderHorizon" Width="108" Height="108" Fill="#F2050505" Stroke="#FFFF8A2A" StrokeThickness="5" IsHitTestVisible="False"/>
+    <Ellipse x:Name="PlaceholderHorizon" Width="72" Height="72" Fill="#F2050505" Stroke="#FFFF8A2A" StrokeThickness="4" IsHitTestVisible="False"/>
     <TextBlock x:Name="PlaceholderLabel"
                Text="清理"
                Foreground="#FFFFB060"
-               FontSize="12"
+               FontSize="11"
                HorizontalAlignment="Center"
                VerticalAlignment="Center"
-               Margin="0,138,0,0"
+               Margin="0,92,0,0"
                IsHitTestVisible="False"/>
     <Canvas x:Name="SuctionHost" IsHitTestVisible="False"/>
   </Grid>

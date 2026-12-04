@@ -9,5 +9,6 @@ obj/
 TestResults/
 artifacts/
 *.DotSettings.user
+*_wpftmp.csproj
 .DS_Store
 Thumbs.db

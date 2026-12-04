@@ -229,6 +229,26 @@ public class QuantumCleanupTests
     }
 
     [Fact]
+    public async Task AsyncScanAndCommitWorkAndResetBusyState()
+    {
+        var sink = new RecordingRecycleBin();
+        var model = Panel(sink, new FixedScanner(Candidate(@"C:\Users\Ada\AppData\Local\Temp\a.tmp", "用户临时文件")));
+
+        model.SelectedDrive = @"C:\";
+        await model.ScanAsync();
+
+        Assert.False(model.IsBusy);
+        Assert.Single(model.Rows);
+        model.Rows[0].IsChosen = true;
+
+        var outcome = await model.CommitChosenAsync();
+
+        Assert.False(model.IsBusy);
+        Assert.True(outcome.Sent);
+        Assert.Equal([@"C:\Users\Ada\AppData\Local\Temp\a.tmp"], sink.Calls.Single());
+    }
+
+    [Fact]
     public void UserTempScannerOnlyReadsTempOnTheSelectedDrive()
     {
         var catalog = new MemoryFileCatalog();
@@ -250,6 +270,95 @@ public class QuantumCleanupTests
         Assert.Contains(onC, item => item.Assessment.Risk == PathRisk.NeedsReview);
         Assert.DoesNotContain(onC, item => item.FullPath.Contains("System32", StringComparison.OrdinalIgnoreCase));
         Assert.Empty(onD);
+    }
+
+    [Fact]
+    public void NewScannersFindCachesInstallersAndDataDriveLargeFilesSafely()
+    {
+        var catalog = new MemoryFileCatalog();
+        catalog.Files[@"C:\Users\Ada\AppData\Local\Google\Chrome\User Data\Default\Cache\Cache_Data"] =
+        [
+            new FileEntry(@"C:\Users\Ada\AppData\Local\Google\Chrome\User Data\Default\Cache\Cache_Data\f_001", 4096),
+        ];
+        catalog.Files[@"C:\Users\Ada\Downloads"] =
+        [
+            new FileEntry(@"C:\Users\Ada\Downloads\setup.exe", 12 * 1024 * 1024),
+            new FileEntry(@"C:\Users\Ada\Downloads\notes.txt", 1024),
+            new FileEntry(@"C:\Users\Ada\Downloads\archive.zip", 80L * 1024 * 1024),
+        ];
+        catalog.Files[@"D:\"] =
+        [
+            new FileEntry(@"D:\movies\clip.mkv", 250L * 1024 * 1024),
+            new FileEntry(@"D:\small.txt", 512),
+            new FileEntry(@"D:\$Recycle.Bin\old.dat", 300L * 1024 * 1024),
+        ];
+
+        var cacheItems = new BrowserAndAppCacheScanner(catalog, _classifier)
+            .Scan(new CleanupScanRequest(@"C:\", _layout), CancellationToken.None);
+        var downloadItems = new DownloadsInstallerScanner(catalog, _classifier)
+            .Scan(new CleanupScanRequest(@"C:\", _layout), CancellationToken.None);
+        var largeOnD = new LargeFileScanner(catalog, _classifier)
+            .Scan(new CleanupScanRequest(@"D:\", _layout), CancellationToken.None);
+
+        Assert.Single(cacheItems);
+        Assert.Equal("浏览器缓存", cacheItems[0].Category);
+        Assert.Equal(2, downloadItems.Count);
+        Assert.DoesNotContain(downloadItems, item => item.FullPath.EndsWith("notes.txt", StringComparison.OrdinalIgnoreCase));
+        var big = Assert.Single(largeOnD);
+        Assert.Equal(@"D:\movies\clip.mkv", big.FullPath);
+        Assert.Equal("大文件", big.Category);
+    }
+
+    [Fact]
+    public void SessionSortsBySizeDescendingAndFormatsGigabytes()
+    {
+        var small = new CleanupCandidate(@"C:\Users\Ada\AppData\Local\Temp\small.tmp", 1024, "用户临时文件", _classifier.Classify(@"C:\Users\Ada\AppData\Local\Temp\small.tmp", _layout));
+        var huge = new CleanupCandidate(@"C:\Users\Ada\Downloads\big.iso", 1610612736L, "大文件", _classifier.Classify(@"C:\Users\Ada\Downloads\big.iso", _layout));
+        var session = Session(new FixedScanner(small, huge));
+
+        var review = session.Scan(@"C:\");
+
+        Assert.Equal(2, review.Items.Count);
+        Assert.Equal(@"C:\Users\Ada\Downloads\big.iso", review.Items[0].FullPath);
+        Assert.Equal("1.5 GB", CleanupRow.FormatBytes(1610612736L));
+    }
+
+    [Fact]
+    public async Task LocalAssistantDrivesScanFilterAndAnalysisWithoutDeleting()
+    {
+        var sink = new RecordingRecycleBin();
+        var bigD = new CleanupCandidate(
+            @"D:\videos\movie.mp4",
+            220L * 1024 * 1024,
+            "大文件",
+            _classifier.Classify(@"D:\videos\movie.mp4", _layout));
+        var cacheD = new CleanupCandidate(
+            @"D:\Temp\cache.tmp",
+            8L * 1024 * 1024,
+            "用户临时文件",
+            _classifier.Classify(@"D:\Temp\cache.tmp", _layout));
+        var model = Panel(sink, new FixedScanner(bigD, cacheD));
+
+        await model.SendUserMessageAsync("帮我扫 D 盘");
+
+        Assert.Equal(@"D:\", model.SelectedDrive);
+        Assert.Equal(2, model.Rows.Count);
+        // 数据盘大文件绝不自动预选，普通临时项会预选。
+        Assert.False(model.Rows.Single(r => r.Category == "大文件").IsChosen);
+        Assert.True(model.Rows.Single(r => r.Category == "用户临时文件").IsChosen);
+        Assert.Equal(1, model.ChosenCount);
+        Assert.Equal(8L * 1024 * 1024, model.ChosenSizeBytes);
+
+        await model.SendUserMessageAsync("只看大文件");
+        Assert.Equal("大文件", model.SelectedCategory);
+        Assert.Single(model.VisibleRows);
+
+        await model.SendUserMessageAsync("帮我分析一下清单");
+        Assert.Contains("movie.mp4", model.Transcript, StringComparison.Ordinal);
+
+        await model.SendUserMessageAsync("清空勾选");
+        Assert.Equal(0, model.ChosenCount);
+        Assert.Empty(sink.Calls);
     }
 
     private CleanupCandidate Candidate(string path, string category)
@@ -464,6 +573,8 @@ public class PhysicalFileCatalogTests
         File.WriteAllText(Path.Combine(outside, "c.txt"), "c");
         File.WriteAllText(Path.Combine(parent, "target.txt"), "t");
 
+        var dirLink = Path.Combine(root, "link");
+        var fileLink = Path.Combine(root, "file-link.txt");
         var catalog = new PhysicalFileCatalog();
         try
         {
@@ -474,20 +585,59 @@ public class PhysicalFileCatalogTests
             var one = catalog.EnumerateFiles(root, 3, 1, CancellationToken.None).ToArray();
             Assert.Single(one);
 
-            Directory.CreateSymbolicLink(Path.Combine(root, "link"), outside);
-            File.CreateSymbolicLink(Path.Combine(root, "file-link.txt"), Path.Combine(parent, "target.txt"));
+            var createdFileLink = false;
+            try
+            {
+                Directory.CreateSymbolicLink(dirLink, outside);
+                File.CreateSymbolicLink(fileLink, Path.Combine(parent, "target.txt"));
+                createdFileLink = true;
+            }
+            catch (Exception ex) when (OperatingSystem.IsWindows() && ex is IOException or UnauthorizedAccessException)
+            {
+                // 普通 Windows 进程未开开发者模式时无权建符号链接，退回无需管理员权限的 NTFS 目录联接（同样是 ReparsePoint）。
+                Assert.True(TryCreateWindowsJunction(dirLink, outside), "无法创建 NTFS 目录联接用于验证重解析点跳过。");
+            }
 
             var walked = Names(catalog, root, maxDepth: 4, maxCount: 20);
             Assert.Contains("a.txt", walked);
             Assert.Contains("b.txt", walked);
             Assert.DoesNotContain("c.txt", walked);
-            Assert.DoesNotContain("file-link.txt", walked);
+            if (createdFileLink)
+            {
+                Assert.DoesNotContain("file-link.txt", walked);
+            }
+
             Assert.DoesNotContain("target.txt", walked);
         }
         finally
         {
+            if (Directory.Exists(dirLink))
+            {
+                Directory.Delete(dirLink, false);
+            }
+
             Directory.Delete(parent, true);
         }
+    }
+
+    private static bool TryCreateWindowsJunction(string linkPath, string targetPath)
+    {
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            Arguments = $"/c mklink /J \"{linkPath}\" \"{targetPath}\"",
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+        });
+        if (process is null)
+        {
+            return false;
+        }
+
+        process.WaitForExit(5000);
+        return process.ExitCode == 0 && Directory.Exists(linkPath);
     }
 
     private static HashSet<string> Names(PhysicalFileCatalog catalog, string root, int maxDepth, int maxCount)

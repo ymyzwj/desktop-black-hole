@@ -44,28 +44,71 @@ public static class AccretionDiskCompositor
             centerY = 0.5f;
         }
 
+        var maxSrcX = sourceWidth - 1;
+        var maxSrcY = sourceHeight - 1;
+        var invDestW = 1f / destinationWidth;
+        var invDestH = 1f / destinationHeight;
+
         for (var y = 0; y < destinationHeight; y++)
         {
-            var destV = (y + 0.5f) / destinationHeight;
-            DiskLoopFraming.MapToSource(0.5f, destV, scale, centerX, centerY, out _, out var sourceV);
+            var destV = (y + 0.5f) * invDestH;
+            var sourceV = centerY + (destV - 0.5f) * scale;
             var row = y * destinationStride;
-            for (var x = 0; x < destinationWidth; x++)
+            if (row + destinationWidth * 4 > destination.Length)
             {
-                var destU = (x + 0.5f) / destinationWidth;
-                DiskLoopFraming.MapToSource(destU, 0.5f, scale, centerX, centerY, out var sourceU, out _);
-                var offset = row + x * 4;
-                if ((uint)offset + 3 >= (uint)destination.Length)
+                return;
+            }
+
+            if (sourceV < 0f || sourceV > 1f)
+            {
+                for (var x = 0; x < destinationWidth; x++)
                 {
-                    return;
+                    WriteGreen(destination, row + x * 4);
                 }
 
-                if (sourceU < 0f || sourceV < 0f || sourceU > 1f || sourceV > 1f)
+                continue;
+            }
+
+            var sy = sourceV * maxSrcY;
+            var y0 = Math.Clamp((int)MathF.Floor(sy), 0, maxSrcY);
+            var y1 = Math.Min(y0 + 1, maxSrcY);
+            var fy = sy - y0;
+            var srcRow0 = y0 * sourceStride;
+            var srcRow1 = y1 * sourceStride;
+
+            for (var x = 0; x < destinationWidth; x++)
+            {
+                var destU = (x + 0.5f) * invDestW;
+                var sourceU = centerX + (destU - 0.5f) * scale;
+                var offset = row + x * 4;
+
+                if (sourceU < 0f || sourceU > 1f)
                 {
                     WriteGreen(destination, offset);
                     continue;
                 }
 
-                SampleBilinear(source, sourceWidth, sourceHeight, sourceStride, sourceU, sourceV, destination, offset);
+                var sx = sourceU * maxSrcX;
+                var x0 = Math.Clamp((int)MathF.Floor(sx), 0, maxSrcX);
+                var x1 = Math.Min(x0 + 1, maxSrcX);
+                var fx = sx - x0;
+                var i00 = srcRow0 + x0 * 4;
+                var i10 = srcRow0 + x1 * 4;
+                var i01 = srcRow1 + x0 * 4;
+                var i11 = srcRow1 + x1 * 4;
+                if (i11 + 3 >= source.Length || i00 < 0)
+                {
+                    WriteGreen(destination, offset);
+                    continue;
+                }
+
+                for (var channel = 0; channel < 4; channel++)
+                {
+                    var top = source[i00 + channel] + (source[i10 + channel] - source[i00 + channel]) * fx;
+                    var bottom = source[i01 + channel] + (source[i11 + channel] - source[i01 + channel]) * fx;
+                    var value = top + (bottom - top) * fy;
+                    destination[offset + channel] = (byte)Math.Clamp((int)MathF.Round(value), 0, 255);
+                }
             }
         }
     }
@@ -77,63 +120,6 @@ public static class AccretionDiskCompositor
         for (var i = 0; i < count; i++)
         {
             destination[i] = (byte)(from[i] + (toward[i] - from[i]) * blend);
-        }
-    }
-
-    private static void SampleBilinear(
-        ReadOnlySpan<byte> source,
-        int width,
-        int height,
-        int stride,
-        float u,
-        float v,
-        Span<byte> destination,
-        int offset)
-    {
-        var x = u * (width - 1);
-        var y = v * (height - 1);
-        var x0 = (int)MathF.Floor(x);
-        var y0 = (int)MathF.Floor(y);
-        var x1 = Math.Min(x0 + 1, width - 1);
-        var y1 = Math.Min(y0 + 1, height - 1);
-        if (x0 < 0)
-        {
-            x0 = 0;
-        }
-
-        if (y0 < 0)
-        {
-            y0 = 0;
-        }
-
-        if (x0 >= width)
-        {
-            x0 = width - 1;
-        }
-
-        if (y0 >= height)
-        {
-            y0 = height - 1;
-        }
-
-        var fx = x - x0;
-        var fy = y - y0;
-        var i00 = y0 * stride + x0 * 4;
-        var i10 = y0 * stride + x1 * 4;
-        var i01 = y1 * stride + x0 * 4;
-        var i11 = y1 * stride + x1 * 4;
-        if (i11 + 3 >= source.Length || i00 < 0)
-        {
-            WriteGreen(destination, offset);
-            return;
-        }
-
-        for (var channel = 0; channel < 4; channel++)
-        {
-            var top = source[i00 + channel] + (source[i10 + channel] - source[i00 + channel]) * fx;
-            var bottom = source[i01 + channel] + (source[i11 + channel] - source[i01 + channel]) * fx;
-            var value = top + (bottom - top) * fy;
-            destination[offset + channel] = (byte)Math.Clamp((int)MathF.Round(value), 0, 255);
         }
     }
 

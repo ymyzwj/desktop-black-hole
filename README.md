@@ -1,62 +1,90 @@
-# 桌面黑洞
+# 桌面黑洞（Desktop Black Hole）
 
-始终置顶的 Windows 桌面叠加层：一个可以拖动的黑洞。附近的壁纸和文件图标会被引力透镜弯曲；文件拖进去或靠近后，可以吸入并送进回收站。打开黑洞进入「量子清理」：和助手对话、选磁盘、扫描、逐项勾选清单，用户确认后才送进回收站。
+始终置顶的 Windows 桌面引力黑洞与「量子清理」AI 助手：
 
-- 透明、置顶、事件视界外点击穿透到桌面。
-- 删除只走回收站。没有永久删除 API。未确认不会删。系统关键路径即使确认也拒绝。
-- 引力透镜和螺旋吸入已经接入。美术按 `#00FF00` 绿幕抠像，缺图也能启动。有 `disk-loop.mp4` 时吸积盘逐帧循环播放。
+- **NASA 3D 自转黑洞 + GPU 引力透镜**：使用 NASA Goddard 超算渲染的公有领域 3D 自转黑洞无缝循环素材（`nasa-blackhole-loop.gif`，纯黑背景无绿边），配合 D3D11 HLSL 爱因斯坦 $1/r$ + 史瓦西强场压缩 + 克尔微弱拖拽透镜，实时弯曲黑洞周围的壁纸和桌面图标。
+- **零闪烁原色捕获 + 高 DPI 精准对位**：优先通过 Windows `Magnification.dll`（`MagSetWindowFilterList` 排除自身窗口）加余量缓存抓取背后真实桌面，彻底消除藏窗闪屏；全面适配 125% / 150% / 200% Windows 缩放。
+- **拖入文件螺旋拉丝吸入**：把文件拖到黑洞上会触发悬停引力暴涨，松手后提取真实 Windows 文件图标做潮汐面条化螺旋吸入 + 金色火花与吞噬光环，再弹出确认框送入回收站。
+- **量子清理 AI 面板**：内置 4 类安全扫描器（用户/系统临时文件、Chrome/Edge 与开发缓存、下载目录安装包与大压缩包、系统盘与数据盘大文件），支持按体积排序、实时空间汇总、分类筛选、一键在资源管理器定位，以及**本地智能模式 + 可选直连 DeepSeek / OpenAI 兼容大模型多轮对话**。
+- **绝对安全红线**：所有删除只走 Windows 回收站（`SHFileOperationW` + `FOF_ALLOWUNDO`），没有永久删除入口；系统关键目录不可绕过；AI 助手仅有分析/扫描/筛选建议权限，绝无删除接口。
 
-本环境可以编译并跑核心测试。透明窗口本身要在 64 位 Windows 上启动。
+---
 
-## 环境
+## 环境要求与快速启动
 
-- Windows 10 或更高，64 位
+- Windows 10 / 11（64 位）
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 
 ```powershell
+git clone https://github.com/ymyzwj/desktop-black-hole.git
+cd desktop-black-hole
 dotnet build DesktopBlackHole.sln -c Release
 dotnet test DesktopBlackHole.sln -c Release --no-build
-dotnet run --project src/DesktopBlackHole.App
+dotnet run --project src/DesktopBlackHole.App -c Release
 ```
 
-`dotnet test` 只跑核心测试，不会代替上面的 `dotnet build`。窗口工程需要被显式编译。
+> `dotnet test` 仅运行核心测试，不会替代 `dotnet build`；也可以在 Linux / macOS 上编译并运行全部核心测试（工程已启用 `EnableWindowsTargeting`）。
 
-Linux 或 macOS 可以编译（工程打开了 `EnableWindowsTargeting`）并运行核心测试，不能弹出窗口：
+---
 
-```bash
-dotnet build DesktopBlackHole.sln -c Release
-dotnet test DesktopBlackHole.sln -c Release --no-build
-```
+## 使用说明
 
-启动后，屏幕中央是黑洞（有素材时用事件视界和吸积盘，否则是黑圆加橙色吸积环）。它会在桌面上缓慢自行漂移，碰到工作区边缘再折返；按住中间拖动、右键菜单打开或量子清理开着时会停住。圆内可以拖动。圆外的透明区域把点击还给桌面。双击圆，或右键「量子清理」打开面板。右键「退出」关闭程序。把文件拖到圆上会先询问，确认后才送入回收站。
+### 1. 桌面黑洞操控
+- **自动漂移与拖动**：启动后小巧黑洞（`200 × 200` 叠加层）会在桌面缓慢自行漂移并碰边折返；**按住黑洞中心可自由拖动**，松手后继续缓慢漂移。黑洞外圈透明区域点击穿透，不挡桌面图标和下层窗口操作。
+- **拖入文件回收**：将任意桌面文件或文件夹拖到黑洞上，黑洞会自动暂停漂移并增强引力；松手后播放真实文件图标的螺旋拉丝吸入动画，随后弹出**安全确认框**，点击确认后送入 Windows 回收站（可随时去回收站还原）。
+- **右键菜单 / 双击**：**双击黑洞中心**或**右键 →「量子清理」**打开清理与对话面板；**右键 →「退出」**关闭程序。
 
-量子清理是对话式面板：「量子」先说明规则，选盘后出现用户气泡，扫描期间显示「正在回复 / 正在理解你的意思...」，随后列出候选清单。系统盘不预选、不提供「全选」，需审阅项始终要自己勾。「黑洞」页签只关闭面板回到叠加层，不另开页面。
+### 2. 量子清理面板
+1. **选择磁盘与扫描**：在「磁盘」下拉框中选择 `C: · 系统盘` 或 `D: · 数据盘`（首次打开不会预选任何盘），即可在后台异步扫描：
+   - **临时文件**：`%TEMP%` 与 `C:\Windows\Temp`
+   - **浏览器与开发缓存**：Chrome / Edge 缓存、`CrashDumps`、`D3DSCache`、`pip` / `npm` 缓存
+   - **下载目录安装包**：`Downloads` 中的 `.exe` / `.msi` / `.msix` / 未完成下载与 >= 50 MB 压缩包
+   - **大文件发现**：C 盘安全用户目录（`Downloads` / `Videos` / `Desktop`）与数据盘中的 >= 50 MB 大文件
+2. **筛选、核对与定位**：
+   - 清单默认**按体积从大到小**排序，顶部实时显示「总计项数与 GB/MB 体积」及「已选可释放空间」。
+   - 可通过「分类」下拉框或快捷胶囊筛选特定类别；对不确定的文件可点击每行右侧 **「定位」** 直接在资源管理器中查看原文件。
+3. **确认送入回收站**：
+   - **系统盘**永不预选，也不提供「全选」；**数据盘**的大文件与下载安装包同样不会自动预选。
+   - 勾选确认无误后点击 **「确认送入回收站」**，回收完成后会提示本次释放的空间并自动刷新清单。
 
-## 结构
+### 3. 量子 AI 对话配置（可选）
+- **开箱即用（本地智能模式）**：不填任何 API Key 即可直接在输入框打字或点快捷胶囊，如「帮我扫 D 盘」「分析当前清单哪些可以安全清理」「只看大文件」「清空勾选」「会永久删除吗」。
+- **接入 DeepSeek / OpenAI 兼容大模型**：
+  - 点击面板右上角 **「AI 配置」**，填入 API Key（默认已预填 DeepSeek 接口 `https://api.deepseek.com/v1/chat/completions` 与模型 `deepseek-chat`，也可改成任意 OpenAI 兼容接口）并保存。
+  - 配置保存在本机 `%LocalAppData%\DesktopBlackHole\ai-config.json`（不会写入仓库），也支持直接通过环境变量 `DEEPSEEK_API_KEY`、`OPENAI_API_KEY` 或 `DESKTOP_BLACKHOLE_API_KEY` 注入。
+  - 接入后支持**多轮上下文通用聊天**（日常问答、编程、百科均可）并实时感知当前磁盘扫描清单；若断网或未填 Key 自动无缝回退到本地智能模式。
 
-```
-src/DesktopBlackHole.Core        安全判定、回收站网关、扫描会话、模块接口
-src/DesktopBlackHole.Windows     SHFileOperation 与分层窗口样式
-src/DesktopBlackHole.App         WPF 叠加层和量子清理面板
-src/DesktopBlackHole.Shaders     引力透镜 HLSL
-assets                           事件视界、吸积盘与扭曲参考
-tests/DesktopBlackHole.Core.Tests
+---
+
+## 项目结构
+
+```text
+src/DesktopBlackHole.Core        安全判定、回收站网关、4 类安全扫描器、本地助手、透镜数学与漂移逻辑
+src/DesktopBlackHole.Windows     SHFileOperationW 回收站、Magnification API 零闪烁捕获与分层窗口
+src/DesktopBlackHole.App         WPF 叠加层、D3D11 GPU 渲染器、NASA 循环播放、拉丝吸入动画、量子清理与 LLM 接入
+src/DesktopBlackHole.Shaders     引力透镜 HLSL（爱因斯坦/史瓦西偏折 + 亮度/绿幕双模式合成）
+assets                           NASA 3D 自转黑洞循环（公有领域，SVS #13326）及备用素材
+tests/DesktopBlackHole.Core.Tests 100 项核心安全、回收站、扫描、透镜、漂移与助手单元测试
 ```
 
 ```mermaid
 flowchart LR
     overlay[OverlayWindow]
-    lens[IGravitationalLens]
+    lens[SceneGravitationalLens + D3D11]
+    mag[MagnifierScreenCapture]
     absorb[AbsorbCoordinator]
-    anim[ISuctionAnimation]
+    anim[WpfSuctionPlaybackHost]
     clean[CleanupPanelModel]
+    ai[ICleanupAssistant]
     session[QuantumCleanupSession]
     gate[RecycleBinGateway]
     shell[ShellRecycleBin]
 
     overlay --> lens
+    lens --> mag
     overlay --> absorb
     overlay --> clean
+    clean --> ai
     absorb --> anim
     absorb --> gate
     clean --> session
@@ -64,49 +92,20 @@ flowchart LR
     gate --> shell
 ```
 
-组合根在 `src/DesktopBlackHole.App/App.xaml.cs`。换实现时改这里，不要绕过 `RecycleBinGateway`。
+---
 
-## 点击穿透
+## 安全删除保证
 
-`OverlayWindow` 是无边框、`AllowsTransparency`、`Topmost` 的分层窗口。`WM_NCHITTEST` 里：
+所有删除动作均须经过 `RecycleBinGateway` → `ShellRecycleBin` → `SHFileOperationW`：
 
-- 指针在事件视界内：窗口接收点击、拖动和文件投放。
-- 指针在外面：返回 `HTTRANSPARENT`，点击落到桌面或下面的窗口。
-- 正在拖动，或右键菜单开着：暂时不穿透，避免操作被掐断。
+- 唯一允许的操作是 `FO_DELETE` 且强制携带 `FOF_ALLOWUNDO`（x64 锁定 56 字节结构体布局），无永久删除 API。
+- `UserConfirmed == false` 时网关拒绝执行；失败时立刻停止并提示用户核对回收站，绝不降级为 `File.Delete`。
+- `PathRisk.Forbidden`（`Windows`、`System32`、`Program Files`、注册表配置单元、页面文件、磁盘根、网络路径、设备名等）即使在确认清单中也会被强制剔除。
+- `PathRisk.NeedsReview`（`Windows\Temp`、`ProgramData`）必须显式审阅后才允许提交；扫描自动跳过符号链接与 NTFS 目录联接。
+- AI 助手返回模型 `CleanupAssistantReply` 从类型层面不包含任何删除或提交字段，确保大模型绝无越权删除路径。
 
-事件视界半径在 `BlackHoleGeometry.Default`（360 的叠加层，半径 54）。引力透镜把壁纸和附近图标弯进名为 `LensHost` 的网格，圆外仍不挡点击。吸入动画画在 `SuctionHost` 里，只是视觉效果。
+---
 
-命中规则的纯逻辑在 `ClickThroughController` 和 `OverlayHitTest`，不依赖窗口。
+## 素材致谢
 
-## 安全删除
-
-所有删除都经过 `RecycleBinGateway`，最后由 `ShellRecycleBin` 调用 `SHFileOperationW`。
-
-- 唯一操作是 `FO_DELETE`，并且必须带 `FOF_ALLOWUNDO`。没有永久删除入口；缺这个标志会直接抛异常。
-- 失败就停止，并告诉用户去回收站核对。不会改用 `File.Delete`。
-- `UserConfirmed == false` 时网关不会调用回收站。
-- `PathRisk.Forbidden`（Windows、System32、Program Files、注册表配置单元、页面文件、磁盘根、网络路径、设备名等）即使出现在确认列表里也会被丢掉。
-- `PathRisk.NeedsReview`（`Windows\Temp`、ProgramData）必须出现在显式审阅列表里。
-- 量子清理一律只提交「这次扫描结果里、用户勾选的路径」。不能只丢一个盘符进来。
-- 系统盘不预选、不提供「全选」。非系统盘的普通项可以预选，但仍要点「确认送入回收站」。需审阅项默认不勾。
-- 扫描器如果把系统文件标成普通文件，会话会重新分类并丢掉。
-- 第一版扫描器 `UserTempScanner` 只看用户临时目录和 `Windows\Temp`，每个根最多 200 个文件，不遍历整盘，并跳过符号链接和联接。
-
-拖入黑洞的顺序是：播放吸入动画（只是视觉）→ 确认对话框 → 网关 → 回收站。取消时文件留在原地。确认框塞进来的额外路径会被丢掉。
-
-## 队友怎么接
-
-| 模块 | 现在 | 接入 |
-| --- | --- | --- |
-| 引力透镜 | `SceneGravitationalLens`，HLSL `DistortUv` 与 `LensUvWarp` 同一公式；Windows 上优先 D3D11，否则 CPU 呈现 | 参数仍由叠加层每帧写入。占位实现 `PlaceholderGravitationalLens` 还在。 |
-| 吸入动画 | `SpiralSuctionAnimation`，从投放点螺旋进入黑洞 | 有 Dispatcher 时播放短动画，否则同步完成。只做表现，不移动或删除文件。占位实现 `ImmediateSuctionAnimation` 还在。 |
-| 量子清理 | 对话面板，脚本台词 `ScriptedCleanupNarrator` | 新的提议实现 `ICleanupScanner`，加进 `App.xaml.cs` 的扫描器列表。不要在扫描器里删除。台词可替换 `ICleanupNarrator`；欢迎、选盘、扫描、扫描后和确认后的节奏都从这里出。 |
-| 美术 | 按 `assets/README.md` 加载事件视界和吸积盘，缺失也能启动。有 `disk-loop.mp4` 时逐帧播放，否则有 `loop/` 帧时循环，再否则用静帧 | 透镜会按 `#00FF00` 绿幕抠像。循环视频不是无缝的，播放器会交叉溶解接缝并抵消推近。不要为了占位图去改网关。 |
-
-透镜和吸入是视觉模块，不会改回收站网关或路径安全判定。
-
-## 运行时注意
-
-- 进程是 64 位。回收站结构体按 x64 的 `SHFILEOPSTRUCTW` 锁定了 56 字节，32 位进程会拒绝调用。
-- 窗口是工具窗口，不出现在任务栏。右键黑洞可以退出。
-- 量子清理只列出固定磁盘，不列网络盘。网络路径本身也会被判定为拒绝，因为它们经常进不了回收站。
+- `assets/accretion-disk/nasa-blackhole-loop.gif`：改编自 NASA Goddard Space Flight Center Scientific Visualization Studio（SVS #13326，Public Domain）。

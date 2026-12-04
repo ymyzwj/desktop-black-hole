@@ -10,9 +10,9 @@ public class OverlayDriftTests
     [Fact]
     public void DefaultGeometryIsSmallerThanTheOriginalOverlay()
     {
-        Assert.Equal(360, BlackHoleGeometry.Default.OverlaySize);
-        Assert.Equal(54, BlackHoleGeometry.Default.EventHorizonRadius);
-        Assert.Equal(180, BlackHoleGeometry.Default.Center);
+        Assert.Equal(200, BlackHoleGeometry.Default.OverlaySize);
+        Assert.Equal(30, BlackHoleGeometry.Default.EventHorizonRadius);
+        Assert.Equal(100, BlackHoleGeometry.Default.Center);
     }
 
     [Fact]

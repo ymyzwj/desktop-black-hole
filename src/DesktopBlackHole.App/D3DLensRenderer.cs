@@ -29,6 +29,14 @@ internal sealed class D3DLensRenderer : IDisposable
     private ID3D11Texture2D? _target;
     private ID3D11RenderTargetView? _targetView;
     private ID3D11Texture2D? _staging;
+    private IDXGIOutputDuplication? _duplication;
+    private ID3D11Texture2D? _desktopCopy;
+    private int _desktopLeft;
+    private int _desktopTop;
+    private int _desktopWidth;
+    private int _desktopHeight;
+    private bool _hasDesktopFrame;
+    private bool _duplicationDisabled;
     private int _width;
     private int _height;
     private int _accretionWidth;
@@ -36,6 +44,8 @@ internal sealed class D3DLensRenderer : IDisposable
     private bool _failed;
 
     public bool IsAvailable => _device is not null && _context is not null && !_failed;
+
+    public bool CanCaptureDesktopGpu => IsAvailable && !_duplicationDisabled;
 
     public static D3DLensRenderer? TryCreate(string shaderPath)
     {
@@ -49,6 +59,117 @@ internal sealed class D3DLensRenderer : IDisposable
         return renderer;
     }
 
+    /// <summary>
+    /// 通过 DXGI Desktop Duplication 在 GPU 上直接截取指定屏幕区域写入内部 scene 纹理。
+    /// 配合 WDA_EXCLUDEFROMCAPTURE 无需藏窗、无 DwmFlush 阻塞、零闪烁。
+    /// </summary>
+    public bool TryCaptureDesktopGpu(int screenX, int screenY, int width, int height)
+    {
+        if (!CanCaptureDesktopGpu || _device is null || _context is null || width <= 0 || height <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            EnsureSize(width, height);
+            if (!EnsureDuplicationForPoint(screenX + width / 2, screenY + height / 2) || _duplication is null)
+            {
+                return false;
+            }
+
+            var timeout = _hasDesktopFrame ? 0u : 100u;
+            var hr = _duplication.AcquireNextFrame(timeout, out _, out var resource);
+            if (hr.Success && resource is not null)
+            {
+                try
+                {
+                    using var desktopTexture = resource.QueryInterface<ID3D11Texture2D>();
+                    EnsureDesktopCopy(desktopTexture.Description);
+                    if (_desktopCopy is not null)
+                    {
+                        _context.CopyResource(_desktopCopy, desktopTexture);
+                        _hasDesktopFrame = true;
+                    }
+                }
+                finally
+                {
+                    resource.Dispose();
+                    try
+                    {
+                        _duplication.ReleaseFrame();
+                    }
+                    catch (SharpGen.Runtime.SharpGenException)
+                    {
+                    }
+                }
+            }
+            else if (hr == Vortice.DXGI.ResultCode.AccessLost)
+            {
+                DisposeDuplication(keepDesktopCopy: true);
+            }
+            else if (hr != Vortice.DXGI.ResultCode.WaitTimeout)
+            {
+                DisposeDuplication(keepDesktopCopy: false);
+                _duplicationDisabled = true;
+                return false;
+            }
+
+            if (!_hasDesktopFrame || _desktopCopy is null)
+            {
+                return false;
+            }
+
+            EnsureSceneTexture(width, height);
+            if (_scene is null || _sceneView is null)
+            {
+                return false;
+            }
+
+            var relLeft = screenX - _desktopLeft;
+            var relTop = screenY - _desktopTop;
+            var srcLeft = Math.Max(0, relLeft);
+            var srcTop = Math.Max(0, relTop);
+            var srcRight = Math.Min(_desktopWidth, relLeft + width);
+            var srcBottom = Math.Min(_desktopHeight, relTop + height);
+            if (srcRight <= srcLeft || srcBottom <= srcTop)
+            {
+                return false;
+            }
+
+            var dstX = (uint)(srcLeft - relLeft);
+            var dstY = (uint)(srcTop - relTop);
+            _context.CopySubresourceRegion(
+                _scene,
+                0,
+                dstX,
+                dstY,
+                0,
+                _desktopCopy,
+                0,
+                new Box(srcLeft, srcTop, 0, srcRight, srcBottom, 1));
+            return true;
+        }
+        catch (DllNotFoundException)
+        {
+            DisposeDuplication(keepDesktopCopy: false);
+            _duplicationDisabled = true;
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            DisposeDuplication(keepDesktopCopy: false);
+            _duplicationDisabled = true;
+            return false;
+        }
+        catch (SharpGen.Runtime.SharpGenException)
+        {
+            DisposeDuplication(keepDesktopCopy: false);
+            _duplicationDisabled = true;
+            return false;
+        }
+    }
+
     public bool TryRender(
         byte[] destination,
         int width,
@@ -60,7 +181,9 @@ internal sealed class D3DLensRenderer : IDisposable
         int accretionWidth,
         int accretionHeight,
         int accretionStride,
-        in LensConstants constants)
+        in LensConstants constants,
+        bool uploadAccretion = true,
+        bool sceneAlreadyOnGpu = false)
     {
         if (!IsAvailable || _device is null || _context is null || width <= 0 || height <= 0)
         {
@@ -75,19 +198,30 @@ internal sealed class D3DLensRenderer : IDisposable
                 return false;
             }
 
-            UploadTexture(ref _scene, ref _sceneView, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, scene, width, height, sceneStride);
+            if (!sceneAlreadyOnGpu)
+            {
+                UploadTexture(ref _scene, ref _sceneView, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, scene, width, height, sceneStride);
+            }
+            else if (_scene is null || _sceneView is null)
+            {
+                EnsureSceneTexture(width, height);
+            }
             if (accretion is not null && accretionWidth > 0 && accretionHeight > 0)
             {
-                if (_accretionWidth != accretionWidth || _accretionHeight != accretionHeight)
+                var sizeChanged = _accretionWidth != accretionWidth || _accretionHeight != accretionHeight;
+                if (sizeChanged)
                 {
                     DisposeTexture(ref _accretion, ref _accretionView);
                     _accretionWidth = 0;
                     _accretionHeight = 0;
                 }
 
-                UploadTexture(ref _accretion, ref _accretionView, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, accretion, accretionWidth, accretionHeight, accretionStride);
-                _accretionWidth = accretionWidth;
-                _accretionHeight = accretionHeight;
+                if (uploadAccretion || sizeChanged || _accretion is null)
+                {
+                    UploadTexture(ref _accretion, ref _accretionView, BindFlags.ShaderResource, ResourceUsage.Default, CpuAccessFlags.None, accretion, accretionWidth, accretionHeight, accretionStride);
+                    _accretionWidth = accretionWidth;
+                    _accretionHeight = accretionHeight;
+                }
             }
 
             var copy = constants;
@@ -146,6 +280,7 @@ internal sealed class D3DLensRenderer : IDisposable
 
     public void Dispose()
     {
+        DisposeDuplication(keepDesktopCopy: false);
         DisposeTexture(ref _scene, ref _sceneView);
         DisposeTexture(ref _accretion, ref _accretionView);
         _targetView?.Dispose();
@@ -186,15 +321,16 @@ internal sealed class D3DLensRenderer : IDisposable
                 return false;
             }
 
-            var source = File.ReadAllText(shaderPath);
-            if (!TryCompile(source, shaderPath, "vs_main", "vs_4_0", out var vsBlob, out var vsError) || vsBlob is null)
+            // 必须以 UTF-8 字节数组编译：Vortice 的 string 重载会把中文注释按字符数截断末尾，导致 HLSL 编译失败。
+            var sourceBytes = File.ReadAllBytes(shaderPath);
+            if (!TryCompile(sourceBytes, shaderPath, "vs_main", "vs_4_0", out var vsBlob, out var vsError) || vsBlob is null)
             {
                 vsError?.Dispose();
                 return false;
             }
 
             vsError?.Dispose();
-            if (!TryCompile(source, shaderPath, "main", "ps_4_0", out var psBlob, out var psError) || psBlob is null)
+            if (!TryCompile(sourceBytes, shaderPath, "main", "ps_4_0", out var psBlob, out var psError) || psBlob is null)
             {
                 vsBlob.Dispose();
                 psError?.Dispose();
@@ -215,7 +351,8 @@ internal sealed class D3DLensRenderer : IDisposable
                 AddressW = TextureAddressMode.Clamp,
                 MaxLOD = float.MaxValue,
             });
-            _blend = _device.CreateBlendState(BlendDescription.AlphaBlend);
+            // HLSL 已经输出预乘后的 Pbgra32，这里关闭混合直接写出，避免再乘一次 alpha 导致边缘发暗。
+            _blend = _device.CreateBlendState(BlendDescription.Opaque);
             _constants = _device.CreateBuffer(
                 (uint)Marshal.SizeOf<LensConstants>(),
                 BindFlags.ConstantBuffer,
@@ -249,6 +386,55 @@ internal sealed class D3DLensRenderer : IDisposable
         device = null;
         context = null;
         FeatureLevel[] levels = [FeatureLevel.Level_11_0, FeatureLevel.Level_10_0];
+
+        // 优先在拥有物理显示输出的显卡适配器上建设备（兼容双显卡笔记本），确保 DXGI Desktop Duplication 可用。
+        try
+        {
+            using var factory = DXGI.CreateDXGIFactory1<IDXGIFactory1>();
+            for (uint adapterIndex = 0; factory.EnumAdapters1(adapterIndex, out var adapter).Success; adapterIndex++)
+            {
+                using (adapter)
+                {
+                    if ((adapter.Description1.Flags & AdapterFlags.Software) != 0)
+                    {
+                        continue;
+                    }
+
+                    if (!adapter.EnumOutputs(0, out var firstOutput).Success || firstOutput is null)
+                    {
+                        continue;
+                    }
+
+                    firstOutput.Dispose();
+                    var result = D3D11.D3D11CreateDevice(
+                        adapter.NativePointer,
+                        DriverType.Unknown,
+                        DeviceCreationFlags.BgraSupport,
+                        levels,
+                        out var created,
+                        out var immediate);
+                    if (result.Success && created is not null && immediate is not null)
+                    {
+                        device = created;
+                        context = immediate;
+                        return true;
+                    }
+
+                    created?.Dispose();
+                    immediate?.Dispose();
+                }
+            }
+        }
+        catch (DllNotFoundException)
+        {
+        }
+        catch (EntryPointNotFoundException)
+        {
+        }
+        catch (SharpGen.Runtime.SharpGenException)
+        {
+        }
+
         foreach (var driver in new[] { DriverType.Hardware, DriverType.Warp, DriverType.Reference })
         {
             var result = D3D11.D3D11CreateDevice(
@@ -272,9 +458,193 @@ internal sealed class D3DLensRenderer : IDisposable
         return false;
     }
 
-    private static bool TryCompile(string source, string path, string entry, string profile, out Blob? blob, out Blob? error)
+    private bool EnsureDuplicationForPoint(int centerX, int centerY)
     {
-        var result = Compiler.Compile(source, entry, path, profile, out blob, out error);
+        if (_device is null || _duplicationDisabled)
+        {
+            return false;
+        }
+
+        if (_duplication is not null
+            && centerX >= _desktopLeft
+            && centerX < _desktopLeft + _desktopWidth
+            && centerY >= _desktopTop
+            && centerY < _desktopTop + _desktopHeight)
+        {
+            return true;
+        }
+
+        using var dxgiDevice = _device.QueryInterface<IDXGIDevice>();
+        using var adapter = dxgiDevice.GetAdapter();
+
+        IDXGIOutput? matched = null;
+        IDXGIOutput? fallback = null;
+        for (uint outputIndex = 0; adapter.EnumOutputs(outputIndex, out var output).Success; outputIndex++)
+        {
+            if (output is null)
+            {
+                continue;
+            }
+
+            var bounds = output.Description.DesktopCoordinates;
+            if (centerX >= bounds.Left && centerX < bounds.Right && centerY >= bounds.Top && centerY < bounds.Bottom)
+            {
+                matched = output;
+                break;
+            }
+
+            if (fallback is null)
+            {
+                fallback = output;
+            }
+            else
+            {
+                output.Dispose();
+            }
+        }
+
+        var chosen = matched ?? fallback;
+        if (matched is not null)
+        {
+            fallback?.Dispose();
+        }
+
+        if (chosen is null)
+        {
+            _duplicationDisabled = true;
+            return false;
+        }
+
+        using (chosen)
+        {
+            var bounds = chosen.Description.DesktopCoordinates;
+            var width = bounds.Right - bounds.Left;
+            var height = bounds.Bottom - bounds.Top;
+            if (width <= 0 || height <= 0)
+            {
+                _duplicationDisabled = true;
+                return false;
+            }
+
+            if (_duplication is not null
+                && _desktopLeft == bounds.Left
+                && _desktopTop == bounds.Top
+                && _desktopWidth == width
+                && _desktopHeight == height)
+            {
+                return true;
+            }
+
+            DisposeDuplication(keepDesktopCopy: false);
+            using var output1 = chosen.QueryInterface<IDXGIOutput1>();
+            _duplication = output1.DuplicateOutput(_device);
+            _desktopLeft = bounds.Left;
+            _desktopTop = bounds.Top;
+            _desktopWidth = width;
+            _desktopHeight = height;
+            return _duplication is not null;
+        }
+    }
+
+    private void EnsureDesktopCopy(Texture2DDescription sourceDesc)
+    {
+        if (_device is null)
+        {
+            return;
+        }
+
+        if (_desktopCopy is not null)
+        {
+            var existing = _desktopCopy.Description;
+            if (existing.Width == sourceDesc.Width
+                && existing.Height == sourceDesc.Height
+                && existing.Format == sourceDesc.Format)
+            {
+                return;
+            }
+
+            _desktopCopy.Dispose();
+            _desktopCopy = null;
+        }
+
+        var desc = new Texture2DDescription
+        {
+            Width = sourceDesc.Width,
+            Height = sourceDesc.Height,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = sourceDesc.Format,
+            SampleDescription = new SampleDescription(1, 0),
+            Usage = ResourceUsage.Default,
+            BindFlags = BindFlags.ShaderResource,
+            CPUAccessFlags = CpuAccessFlags.None,
+        };
+        _desktopCopy = _device.CreateTexture2D(desc);
+    }
+
+    private void EnsureSceneTexture(int width, int height)
+    {
+        if (_device is null || width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        if (_scene is not null && _sceneView is not null)
+        {
+            var desc = _scene.Description;
+            if (desc.Width == (uint)width && desc.Height == (uint)height)
+            {
+                return;
+            }
+
+            DisposeTexture(ref _scene, ref _sceneView);
+        }
+
+        var sceneDesc = new Texture2DDescription
+        {
+            Width = (uint)width,
+            Height = (uint)height,
+            MipLevels = 1,
+            ArraySize = 1,
+            Format = Format.B8G8R8A8_UNorm,
+            SampleDescription = new SampleDescription(1, 0),
+            Usage = ResourceUsage.Default,
+            BindFlags = BindFlags.ShaderResource,
+            CPUAccessFlags = CpuAccessFlags.None,
+        };
+        _scene = _device.CreateTexture2D(sceneDesc);
+        _sceneView = _device.CreateShaderResourceView(_scene);
+    }
+
+    private void DisposeDuplication(bool keepDesktopCopy)
+    {
+        _duplication?.Dispose();
+        _duplication = null;
+        if (!keepDesktopCopy)
+        {
+            _desktopCopy?.Dispose();
+            _desktopCopy = null;
+            _hasDesktopFrame = false;
+            _desktopLeft = 0;
+            _desktopTop = 0;
+            _desktopWidth = 0;
+            _desktopHeight = 0;
+        }
+    }
+
+    private static bool TryCompile(byte[] sourceBytes, string path, string entry, string profile, out Blob? blob, out Blob? error)
+    {
+        var result = Compiler.Compile(
+            sourceBytes,
+            null!,
+            null!,
+            entry,
+            path,
+            profile,
+            ShaderFlags.OptimizationLevel3,
+            EffectFlags.None,
+            out blob,
+            out error);
         return result.Success && blob is not null;
     }
 
@@ -376,7 +746,7 @@ internal struct LensConstants
     public float HasAccretion;
     public float HasScene;
     public float Time;
-    public float Pad0;
+    public float IsBlackBackdrop;
     public float Pad1;
     public float Pad2;
 
@@ -386,7 +756,8 @@ internal struct LensConstants
         int height,
         bool hasAccretion,
         bool hasScene,
-        float time)
+        float time,
+        bool isBlackBackdrop = false)
     {
         LensUvWarp.ToShaderParameters(
             parameters,
@@ -409,6 +780,7 @@ internal struct LensConstants
             HasAccretion = hasAccretion ? 1f : 0f,
             HasScene = hasScene ? 1f : 0f,
             Time = time,
+            IsBlackBackdrop = isBlackBackdrop ? 1f : 0f,
         };
     }
 }

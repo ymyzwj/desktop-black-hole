@@ -13,6 +13,33 @@ public static class DesktopScreenCapture
     private const uint SourceCopyWithLayers = SourceCopy | CaptureBlt;
     private const uint BiRgb = 0;
     private const int DwmwaCloak = 13;
+    private const uint WdaNone = 0x00000000;
+    private const uint WdaExcludeFromCapture = 0x00000011;
+
+    /// <summary>
+    /// 配合 DXGI Desktop Duplication 使用：将窗口从 DWM 捕获流中剔除，捕获方直接看到背后真实桌面，
+    /// 不再需要每帧藏窗闪烁。注意仅在 DXGI 路径开启，GDI BitBlt 路径应关闭（否则会打黑）。
+    /// </summary>
+    public static bool TrySetExcludeFromCapture(IntPtr hwnd, bool exclude)
+    {
+        if (hwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        try
+        {
+            return SetWindowDisplayAffinity(hwnd, exclude ? WdaExcludeFromCapture : WdaNone);
+        }
+        catch (DllNotFoundException)
+        {
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>
     /// 返回窗口在屏幕上的物理像素矩形，供 GDI 截屏使用。不要用 WPF 的 DIP 坐标去 BitBlt。
@@ -59,8 +86,8 @@ public static class DesktopScreenCapture
         {
             if (cloaked)
             {
+                // 取消隐藏后交给 DWM 下一个 VSync 呈现即可，无需再同步阻塞等待第二次 DwmFlush。
                 TrySetCloaked(hwnd, false);
-                DwmFlushSafe();
             }
         }
     }
@@ -218,6 +245,9 @@ public static class DesktopScreenCapture
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetWindowRect(IntPtr hwnd, out NativeRect rect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);

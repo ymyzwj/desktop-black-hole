@@ -26,16 +26,21 @@ public partial class OverlayWindow : Window
     private readonly IGravitationalLens _lens;
     private readonly AbsorbCoordinator _absorb;
     private readonly CleanupPanelModel _panel;
+    private readonly HttpLlmCleanupAssistant? _assistant;
     private readonly ClickThroughController _clickThrough = new();
     private readonly DispatcherTimer _frame;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly OverlayDrift _drift = OverlayDrift.CreateDefault();
     private TimeSpan _lastDriftTime;
+    private double _strengthCurrent = 1.0;
 
     private IntPtr _hwnd;
     private HwndSource? _source;
     private bool _dragging;
     private bool _menuOpen;
+    private bool _fileHovering;
+    private bool _absorbing;
+    private bool _inFrame;
     private Point _dragStartScreen;
     private double _originLeft;
     private double _originTop;
@@ -45,12 +50,14 @@ public partial class OverlayWindow : Window
         BlackHoleGeometry geometry,
         IGravitationalLens lens,
         AbsorbCoordinator absorb,
-        CleanupPanelModel panel)
+        CleanupPanelModel panel,
+        HttpLlmCleanupAssistant? assistant = null)
     {
         _geometry = geometry;
         _lens = lens;
         _absorb = absorb;
         _panel = panel;
+        _assistant = assistant;
         InitializeComponent();
         Width = geometry.OverlaySize;
         Height = geometry.OverlaySize;
@@ -59,7 +66,11 @@ public partial class OverlayWindow : Window
         Left = area.Left + (area.Width - Width) / 2;
         Top = area.Top + (area.Height - Height) / 2;
 
-        _frame = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+        // 用 Background 优先级驱动渲染，确保鼠标点击、拖拽、右键菜单和文件投放永远优先响应、不被渲染饿死。
+        _frame = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(22),
+        };
         _frame.Tick += OnFrame;
         SourceInitialized += OnSourceInitialized;
         Closed += (_, _) => _frame.Stop();
@@ -106,7 +117,7 @@ public partial class OverlayWindow : Window
             local.Y,
             ActualWidth / 2,
             ActualHeight / 2,
-            _geometry.EventHorizonRadius);
+            InteractiveRadius);
         // 子元素都关了命中，透明背景默认也会再返回 HTTRANSPARENT。
         // 圆内必须明确返回 HTCLIENT，鼠标消息才会进窗口。
         if (!_clickThrough.Update(inside, _dragging, _menuOpen))
@@ -128,17 +139,29 @@ public partial class OverlayWindow : Window
 
     private void OnFrame(object? sender, EventArgs e)
     {
-        if (ActualWidth <= 0 || ActualHeight <= 0)
+        if (_inFrame || ActualWidth <= 0 || ActualHeight <= 0)
         {
             return;
         }
 
-        ApplyDrift();
-        _lens.Parameters.CenterX = ActualWidth / 2;
-        _lens.Parameters.CenterY = ActualHeight / 2;
-        _lens.Parameters.EventHorizonRadius = _geometry.EventHorizonRadius;
-        _lens.Parameters.WarpRadius = Math.Min(ActualWidth, ActualHeight) / 2;
-        _lens.Render(new LensRenderContext((int)ActualWidth, (int)ActualHeight, _clock.Elapsed));
+        _inFrame = true;
+        try
+        {
+            var now = _clock.Elapsed;
+            ApplyDrift();
+            var targetStrength = (_fileHovering || _absorbing) ? 1.75 : 1.0;
+            _strengthCurrent += (targetStrength - _strengthCurrent) * 0.22;
+            _lens.Parameters.CenterX = ActualWidth / 2;
+            _lens.Parameters.CenterY = ActualHeight / 2;
+            _lens.Parameters.EventHorizonRadius = _geometry.EventHorizonRadius;
+            _lens.Parameters.WarpRadius = Math.Min(ActualWidth, ActualHeight) / 2;
+            _lens.Parameters.Strength = _strengthCurrent;
+            _lens.Render(new LensRenderContext((int)Math.Round(ActualWidth), (int)Math.Round(ActualHeight), now));
+        }
+        finally
+        {
+            _inFrame = false;
+        }
     }
 
     private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -164,8 +187,11 @@ public partial class OverlayWindow : Window
         }
 
         var now = PointToScreen(e.GetPosition(this));
-        Left = _originLeft + (now.X - _dragStartScreen.X);
-        Top = _originTop + (now.Y - _dragStartScreen.Y);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var scaleX = dpi.DpiScaleX > 0 ? dpi.DpiScaleX : 1.0;
+        var scaleY = dpi.DpiScaleY > 0 ? dpi.DpiScaleY : 1.0;
+        Left = _originLeft + (now.X - _dragStartScreen.X) / scaleX;
+        Top = _originTop + (now.Y - _dragStartScreen.Y) / scaleY;
     }
 
     private void OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -208,20 +234,59 @@ public partial class OverlayWindow : Window
 
     private void OnPreviewDragOver(object sender, DragEventArgs e)
     {
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        var hasFiles = e.Data.GetDataPresent(DataFormats.FileDrop);
+        _fileHovering = hasFiles;
+        e.Effects = hasFiles ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
+    }
+
+    private void OnDragLeave(object sender, DragEventArgs e)
+    {
+        _fileHovering = false;
     }
 
     private void OnFileDrop(object sender, DragEventArgs e)
     {
+        _fileHovering = false;
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0)
         {
             return;
         }
 
+        var centerX = ActualWidth / 2;
+        var centerY = ActualHeight / 2;
         var position = e.GetPosition(this);
-        var cue = new SuctionCue(files[0], position.X, position.Y, ActualWidth / 2, ActualHeight / 2);
-        var result = _absorb.Absorb(new AbsorbRequest(files, cue));
+        var dx = position.X - centerX;
+        var dy = position.Y - centerY;
+        var dist = Math.Sqrt(dx * dx + dy * dy);
+        // 如果直接松手在正中心，把吸入起点推到外圈吸积盘沿，保证能看到完整的螺旋拉丝吸入轨迹。
+        var launchRadius = Math.Min(ActualWidth, ActualHeight) * 0.40;
+        double startX;
+        double startY;
+        if (dist < launchRadius * 0.65)
+        {
+            var angle = dist > 1 ? Math.Atan2(dy, dx) : -0.65;
+            startX = centerX + Math.Cos(angle) * launchRadius;
+            startY = centerY + Math.Sin(angle) * launchRadius;
+        }
+        else
+        {
+            startX = position.X;
+            startY = position.Y;
+        }
+
+        var cue = new SuctionCue(files[0], startX, startY, centerX, centerY);
+        _absorbing = true;
+        AbsorbResult result;
+        try
+        {
+            result = _absorb.Absorb(new AbsorbRequest(files, cue));
+        }
+        finally
+        {
+            _absorbing = false;
+        }
+
         if (!result.Cancelled && result.Outcome is { Sent: false } outcome)
         {
             MessageBox.Show(this, outcome.Message, "桌面黑洞", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -236,12 +301,14 @@ public partial class OverlayWindow : Window
             return;
         }
 
-        _cleanup = new QuantumCleanupWindow(_panel)
+        _cleanup = new QuantumCleanupWindow(_panel, _assistant)
         {
             Owner = this,
         };
         _cleanup.Show();
     }
+
+    private double InteractiveRadius => _geometry.EventHorizonRadius * 1.35;
 
     private bool Inside(Point position)
     {
@@ -250,7 +317,7 @@ public partial class OverlayWindow : Window
             position.Y,
             ActualWidth / 2,
             ActualHeight / 2,
-            _geometry.EventHorizonRadius);
+            InteractiveRadius);
     }
 
     private void ApplyDrift()
@@ -258,7 +325,7 @@ public partial class OverlayWindow : Window
         var now = _clock.Elapsed;
         var elapsed = now - _lastDriftTime;
         _lastDriftTime = now;
-        var paused = _dragging || _menuOpen || _cleanup is { IsVisible: true };
+        var paused = _dragging || _menuOpen || _fileHovering || _absorbing || _cleanup is { IsVisible: true };
         if (paused)
         {
             return;
