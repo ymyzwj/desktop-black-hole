@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RootNamespace>DesktopBlackHole.App</RootNamespace>
+    <AssemblyName>DesktopBlackHole</AssemblyName>
+    <Version>0.1.0</Version>
+    <Product>桌面黑洞</Product>
+    <Description>始终置顶的桌面黑洞。文件只送入回收站。</Description>
+    <Prefer32Bit>false</Prefer32Bit>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DesktopBlackHole.Core\DesktopBlackHole.Core.csproj" />
+    <ProjectReference Include="..\DesktopBlackHole.Windows\DesktopBlackHole.Windows.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\..\assets\**\*" CopyToOutputDirectory="PreserveNewest" Link="assets\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="..\DesktopBlackHole.Shaders\GravitationalLens.hlsl" CopyToOutputDirectory="PreserveNewest" Link="shaders\GravitationalLens.hlsl" />
+  </ItemGroup>
+</Project>

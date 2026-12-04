@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>DesktopBlackHole.Windows</RootNamespace>
+    <AssemblyName>DesktopBlackHole.Windows</AssemblyName>
+    <Description>Windows 分层窗口样式与回收站 Shell 调用。</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DesktopBlackHole.Core\DesktopBlackHole.Core.csproj" />
+  </ItemGroup>
+</Project>

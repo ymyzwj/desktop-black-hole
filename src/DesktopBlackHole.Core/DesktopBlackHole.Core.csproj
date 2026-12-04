@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>DesktopBlackHole.Core</RootNamespace>
+    <AssemblyName>DesktopBlackHole.Core</AssemblyName>
+    <Description>桌面黑洞的路径安全、回收站网关与模块契约。不含永久删除。</Description>
+  </PropertyGroup>
+</Project>
