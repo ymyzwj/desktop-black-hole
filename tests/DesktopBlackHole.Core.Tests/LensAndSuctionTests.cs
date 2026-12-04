@@ -77,6 +77,31 @@ public class LensUvWarpTests
         Assert.Equal(horizon, LensUvWarp.Radius(0.5f, 250f / 400f, cu, cv, aspect), 4);
     }
 
+    [Fact]
+    public void ScaleToPhysicalPixelsKeepsTheCenterAtHalfUnderDpiScaling()
+    {
+        var dip = new LensParameters
+        {
+            CenterX = 180,
+            CenterY = 180,
+            EventHorizonRadius = 54,
+            WarpRadius = 180,
+            Strength = 1,
+        };
+
+        LensUvWarp.ToShaderParameters(dip, 540, 540, out var wrongU, out var wrongV, out var wrongHorizon, out _, out _, out _);
+        Assert.Equal(1f / 3f, wrongU, 5);
+        Assert.Equal(1f / 3f, wrongV, 5);
+        Assert.Equal(0.1f, wrongHorizon, 5);
+
+        var physical = LensUvWarp.ScaleToPhysicalPixels(dip, 360, 360, 540, 540);
+        LensUvWarp.ToShaderParameters(physical, 540, 540, out var cu, out var cv, out var horizon, out var warp, out _, out _);
+        Assert.Equal(0.5f, cu, 5);
+        Assert.Equal(0.5f, cv, 5);
+        Assert.Equal(0.15f, horizon, 5);
+        Assert.Equal(0.5f, warp, 5);
+    }
+
     [Theory]
     [InlineData(0, 1, 0, 1, 0)]
     [InlineData(0.01f, 0.98f, 0.03f, 1, 0)]

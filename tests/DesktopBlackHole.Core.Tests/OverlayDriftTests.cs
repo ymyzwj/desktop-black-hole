@@ -65,4 +65,16 @@ public class OverlayDriftTests
         Assert.Equal(1080 - 54 - 180, step.Top);
         Assert.Equal(-40, drift.VelocityY);
     }
+
+    [Fact]
+    public void DragDeltaConvertsPhysicalPixelsBackToDip()
+    {
+        var atHundred = OverlayDpi.ApplyDragDelta(10, 20, 0, 0, 100, 50, 1, 1);
+        Assert.Equal(110, atHundred.Left);
+        Assert.Equal(70, atHundred.Top);
+
+        var atOneFifty = OverlayDpi.ApplyDragDelta(10, 20, 0, 0, 150, 75, 1.5, 1.5);
+        Assert.Equal(110, atOneFifty.Left);
+        Assert.Equal(70, atOneFifty.Top);
+    }
 }

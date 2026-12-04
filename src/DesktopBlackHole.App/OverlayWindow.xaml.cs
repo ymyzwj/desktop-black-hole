@@ -166,8 +166,18 @@ public partial class OverlayWindow : Window
         }
 
         var now = PointToScreen(e.GetPosition(this));
-        Left = _originLeft + (now.X - _dragStartScreen.X);
-        Top = _originTop + (now.Y - _dragStartScreen.Y);
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var moved = OverlayDpi.ApplyDragDelta(
+            _originLeft,
+            _originTop,
+            _dragStartScreen.X,
+            _dragStartScreen.Y,
+            now.X,
+            now.Y,
+            dpi.DpiScaleX,
+            dpi.DpiScaleY);
+        Left = moved.Left;
+        Top = moved.Top;
     }
 
     private void OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)

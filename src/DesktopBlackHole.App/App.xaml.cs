@@ -56,6 +56,7 @@ public partial class App : Application
             absorb,
             panel);
         window.BindPresentation(lens, suctionHost);
+        window.Closed += (_, _) => lens.Dispose();
         MainWindow = window;
         window.Show();
     }

@@ -80,8 +80,14 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
         }
 
         var captured = TryCaptureScene(_window, pixelSize.Width, pixelSize.Height);
-        var constants = LensConstants.From(
+        var physical = LensUvWarp.ScaleToPhysicalPixels(
             Parameters,
+            context.ViewportWidth,
+            context.ViewportHeight,
+            pixelSize.Width,
+            pixelSize.Height);
+        var constants = LensConstants.From(
+            physical,
             pixelSize.Width,
             pixelSize.Height,
             _accretion is not null,

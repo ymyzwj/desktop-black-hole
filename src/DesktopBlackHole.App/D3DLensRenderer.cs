@@ -215,7 +215,8 @@ internal sealed class D3DLensRenderer : IDisposable
                 AddressW = TextureAddressMode.Clamp,
                 MaxLOD = float.MaxValue,
             });
-            _blend = _device.CreateBlendState(BlendDescription.AlphaBlend);
+            // 着色器已经预乘 alpha。再开 AlphaBlend 会把 rgb 乘两次 a，半透明边缘发黑。
+            _blend = _device.CreateBlendState(BlendDescription.Opaque);
             _constants = _device.CreateBuffer(
                 (uint)Marshal.SizeOf<LensConstants>(),
                 BindFlags.ConstantBuffer,

@@ -40,3 +40,28 @@ public sealed class ClickThroughController
         return ClickThroughEnabled;
     }
 }
+
+
+/// <summary>
+/// 拖动位移换算。PointToScreen 返回物理像素，WPF 的 Left/Top 是 DIP，
+/// 150% 缩放下如果直接相加，鼠标移 100 窗口会飞出 150。
+/// </summary>
+public static class OverlayDpi
+{
+    public static (double Left, double Top) ApplyDragDelta(
+        double originLeft,
+        double originTop,
+        double startScreenX,
+        double startScreenY,
+        double nowScreenX,
+        double nowScreenY,
+        double dpiScaleX,
+        double dpiScaleY)
+    {
+        var scaleX = dpiScaleX <= 0 ? 1 : dpiScaleX;
+        var scaleY = dpiScaleY <= 0 ? 1 : dpiScaleY;
+        return (
+            originLeft + (nowScreenX - startScreenX) / scaleX,
+            originTop + (nowScreenY - startScreenY) / scaleY);
+    }
+}

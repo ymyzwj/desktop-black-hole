@@ -39,6 +39,31 @@ public static class LensUvWarp
         strength = (float)parameters.Strength;
     }
 
+    /// <summary>
+    /// 把 DIP 里的透镜参数换算成物理像素。着色器按渲染目标的物理尺寸归一化，
+    /// 如果直接拿 DIP 去除以物理宽高，150% 缩放下中心会跑到 (1/3, 1/3)，半径也会缩小。
+    /// </summary>
+    public static LensParameters ScaleToPhysicalPixels(
+        LensParameters parameters,
+        int dipWidth,
+        int dipHeight,
+        int physicalWidth,
+        int physicalHeight)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        var scaleX = physicalWidth / (double)Math.Max(dipWidth, 1);
+        var scaleY = physicalHeight / (double)Math.Max(dipHeight, 1);
+        return new LensParameters
+        {
+            CenterX = parameters.CenterX * scaleX,
+            CenterY = parameters.CenterY * scaleY,
+            EventHorizonRadius = parameters.EventHorizonRadius * scaleY,
+            WarpRadius = parameters.WarpRadius * scaleY,
+            Strength = parameters.Strength,
+        };
+    }
+
+
     public static float Radius(float u, float v, float centerU, float centerV, float aspect)
     {
         var dx = (u - centerU) * aspect;
