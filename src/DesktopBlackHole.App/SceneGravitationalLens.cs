@@ -30,7 +30,6 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
     private int _pixelWidth;
     private int _pixelHeight;
     private int _stride;
-    private bool _captureExcluded;
     private bool _assetsLoaded;
 
     public SceneGravitationalLens(string? contentRoot = null)
@@ -130,10 +129,6 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
     private bool TryCaptureScene(Window window, int width, int height)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
-        if (hwnd != IntPtr.Zero && !_captureExcluded)
-        {
-            _captureExcluded = DesktopScreenCapture.TryExcludeFromCapture(hwnd);
-        }
 
         if (_scene is null || _scene.Length < _stride * height)
         {
@@ -157,7 +152,8 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
             y = (int)Math.Round(topLeft.Y);
         }
 
-        return DesktopScreenCapture.TryCaptureBgra(x, y, width, height, _scene, _stride);
+        // 不用 WDA_EXCLUDEFROMCAPTURE：BitBlt 会把排除区域打成黑块，透镜看起来就像一张静止贴图。
+        return DesktopScreenCapture.TryCaptureBehindWindow(hwnd, x, y, width, height, _scene, _stride);
     }
 
     private void EnsureBitmap(int width, int height, double dpiX, double dpiY)
