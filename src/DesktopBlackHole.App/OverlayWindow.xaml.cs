@@ -20,6 +20,7 @@ public partial class OverlayWindow : Window
 {
     private const int WmNcHitTest = 0x0084;
     private const int HtTransparent = -1;
+    private const int HtClient = 1;
 
     private readonly BlackHoleGeometry _geometry;
     private readonly IGravitationalLens _lens;
@@ -62,10 +63,23 @@ public partial class OverlayWindow : Window
         Closed += (_, _) => _frame.Stop();
     }
 
+    /// <summary>把透镜和吸入动画接到画面层，并藏起占位椭圆。命中测试仍只认事件视界。</summary>
+    public void BindPresentation(SceneGravitationalLens lens, WpfSuctionPlaybackHost suction)
+    {
+        ArgumentNullException.ThrowIfNull(lens);
+        ArgumentNullException.ThrowIfNull(suction);
+        lens.Attach(LensHost, this);
+        suction.Attach(SuctionHost);
+        PlaceholderDisk.Visibility = Visibility.Collapsed;
+        PlaceholderHorizon.Visibility = Visibility.Collapsed;
+        PlaceholderLabel.Visibility = Visibility.Collapsed;
+    }
+
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         _hwnd = new WindowInteropHelper(this).Handle;
         LayeredWindowNative.ApplyOverlayStyles(_hwnd);
+        DesktopScreenCapture.TryExcludeFromCapture(_hwnd);
         _source = HwndSource.FromHwnd(_hwnd);
         _source?.AddHook(HitTestHook);
         _frame.Start();
@@ -90,9 +104,12 @@ public partial class OverlayWindow : Window
             ActualWidth / 2,
             ActualHeight / 2,
             _geometry.EventHorizonRadius);
+        // 子元素都关了命中，透明背景默认也会再返回 HTTRANSPARENT。
+        // 圆内必须明确返回 HTCLIENT，鼠标消息才会进窗口。
         if (!_clickThrough.Update(inside, _dragging, _menuOpen))
         {
-            return IntPtr.Zero;
+            handled = true;
+            return new IntPtr(HtClient);
         }
 
         handled = true;
@@ -101,13 +118,9 @@ public partial class OverlayWindow : Window
 
     private Point ScreenPixelToLocal(int pixelX, int pixelY)
     {
-        var pixel = new Point(pixelX, pixelY);
-        if (PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
-        {
-            pixel = target.TransformFromDevice.Transform(pixel);
-        }
-
-        return PointFromScreen(pixel);
+        // GetCursorPos 和 PointFromScreen 都用物理像素，这里不能再做 TransformFromDevice，
+        // 否则在 125%/150% 缩放下命中区域会整体偏移，事件视界也会被当成穿透。
+        return PointFromScreen(new Point(pixelX, pixelY));
     }
 
     private void OnFrame(object? sender, EventArgs e)

@@ -40,19 +40,22 @@ public partial class App : Application
             session,
             new ScriptedCleanupNarrator(),
             sink);
+        var suctionHost = new WpfSuctionPlaybackHost();
         var absorb = new AbsorbCoordinator(
             classifier,
             gateway,
             sink,
             layout,
-            new ImmediateSuctionAnimation(),
+            new SpiralSuctionAnimation(suctionHost),
             new WpfAbsorbConfirmation());
 
+        var lens = new SceneGravitationalLens();
         var window = new OverlayWindow(
             BlackHoleGeometry.Default,
-            new PlaceholderGravitationalLens(),
+            lens,
             absorb,
             panel);
+        window.BindPresentation(lens, suctionHost);
         MainWindow = window;
         window.Show();
     }

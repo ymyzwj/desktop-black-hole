@@ -1,12 +1,10 @@
 # 桌面黑洞
 
-始终置顶的 Windows 桌面叠加层：一个可以拖动的黑洞。附近的壁纸和文件图标以后会被引力透镜弯曲；文件拖进去或靠近后，可以吸入并送进回收站。打开黑洞进入「量子清理」：和助手对话、选磁盘、扫描、逐项勾选清单，用户确认后才送进回收站。
-
-这一版是给队友合并用的地基。
+始终置顶的 Windows 桌面叠加层：一个可以拖动的黑洞。附近的壁纸和文件图标会被引力透镜弯曲；文件拖进去或靠近后，可以吸入并送进回收站。打开黑洞进入「量子清理」：和助手对话、选磁盘、扫描、逐项勾选清单，用户确认后才送进回收站。
 
 - 透明、置顶、事件视界外点击穿透到桌面。
 - 删除只走回收站。没有永久删除 API。未确认不会删。系统关键路径即使确认也拒绝。
-- 引力透镜、吸入动画、美术资源都留了接入点，占位实现可以先跑起来。
+- 引力透镜和螺旋吸入已经接入。美术按 `#00FF00` 绿幕抠像，缺图也能启动。有 `disk-loop.mp4` 时吸积盘逐帧循环播放。
 
 本环境可以编译并跑核心测试。透明窗口本身要在 64 位 Windows 上启动。
 
@@ -30,7 +28,7 @@ dotnet build DesktopBlackHole.sln -c Release
 dotnet test DesktopBlackHole.sln -c Release --no-build
 ```
 
-启动后，屏幕中央是占位黑洞（黑圆加橙色吸积环）。圆内可以拖动。圆外的透明区域把点击还给桌面。双击圆，或右键「量子清理」打开面板。右键「退出」关闭程序。把文件拖到圆上会先询问，确认后才送入回收站。
+启动后，屏幕中央是黑洞（有素材时用事件视界和吸积盘，否则是黑圆加橙色吸积环）。圆内可以拖动。圆外的透明区域把点击还给桌面。双击圆，或右键「量子清理」打开面板。右键「退出」关闭程序。把文件拖到圆上会先询问，确认后才送入回收站。
 
 量子清理是对话式面板：「量子」先说明规则，选盘后出现用户气泡，扫描期间显示「正在回复 / 正在理解你的意思...」，随后列出候选清单。系统盘不预选、不提供「全选」，需审阅项始终要自己勾。「黑洞」页签只关闭面板回到叠加层，不另开页面。
 
@@ -40,8 +38,8 @@ dotnet test DesktopBlackHole.sln -c Release --no-build
 src/DesktopBlackHole.Core        安全判定、回收站网关、扫描会话、模块接口
 src/DesktopBlackHole.Windows     SHFileOperation 与分层窗口样式
 src/DesktopBlackHole.App         WPF 叠加层和量子清理面板
-src/DesktopBlackHole.Shaders     透镜 HLSL 占位
-assets                           以后的透明 PNG / WebM
+src/DesktopBlackHole.Shaders     引力透镜 HLSL
+assets                           事件视界、吸积盘与扭曲参考
 tests/DesktopBlackHole.Core.Tests
 ```
 
@@ -76,7 +74,7 @@ flowchart LR
 - 指针在外面：返回 `HTTRANSPARENT`，点击落到桌面或下面的窗口。
 - 正在拖动，或右键菜单开着：暂时不穿透，避免操作被掐断。
 
-事件视界半径在 `BlackHoleGeometry.Default`（520 的叠加层，半径 78）。圆外的橙色光晕是占位，不挡点击。真正的弯曲画面画到名为 `LensHost` 的网格里，范围是整个叠加层。
+事件视界半径在 `BlackHoleGeometry.Default`（520 的叠加层，半径 78）。引力透镜把壁纸和附近图标弯进名为 `LensHost` 的网格，圆外仍不挡点击。吸入动画画在 `SuctionHost` 里，只是视觉效果。
 
 命中规则的纯逻辑在 `ClickThroughController` 和 `OverlayHitTest`，不依赖窗口。
 
@@ -100,12 +98,12 @@ flowchart LR
 
 | 模块 | 现在 | 接入 |
 | --- | --- | --- |
-| 引力透镜 | `PlaceholderGravitationalLens`，叠加层用椭圆占位 | 实现 `IGravitationalLens`，在 `App.xaml.cs` 换上。把 D3D / 合成画面放进 `OverlayWindow` 的 `LensHost`。每帧壳会写 `LensParameters` 并调用 `Render`。HLSL 合约在 `src/DesktopBlackHole.Shaders/GravitationalLens.hlsl` 的 `DistortUv`。 |
-| 吸入动画 | `ImmediateSuctionAnimation`，调用后立刻完成 | 实现 `ISuctionAnimation`。只做表现，不要移动或删除文件。`Play` 可以同步完成。 |
+| 引力透镜 | `SceneGravitationalLens`，HLSL `DistortUv` 与 `LensUvWarp` 同一公式；Windows 上优先 D3D11，否则 CPU 呈现 | 参数仍由叠加层每帧写入。占位实现 `PlaceholderGravitationalLens` 还在。 |
+| 吸入动画 | `SpiralSuctionAnimation`，从投放点螺旋进入黑洞 | 有 Dispatcher 时播放短动画，否则同步完成。只做表现，不移动或删除文件。占位实现 `ImmediateSuctionAnimation` 还在。 |
 | 量子清理 | 对话面板，脚本台词 `ScriptedCleanupNarrator` | 新的提议实现 `ICleanupScanner`，加进 `App.xaml.cs` 的扫描器列表。不要在扫描器里删除。台词可替换 `ICleanupNarrator`；欢迎、选盘、扫描、扫描后和确认后的节奏都从这里出。 |
-| 美术 | `assets/` 为空，缺失也能启动 | 按 `assets/README.md` 放文件。加载器尚未接上，不要为了占位图去改网关。 |
+| 美术 | 按 `assets/README.md` 加载事件视界和吸积盘，缺失也能启动。有 `disk-loop.mp4` 时逐帧播放，否则有 `loop/` 帧时循环，再否则用静帧 | 透镜会按 `#00FF00` 绿幕抠像。循环视频不是无缝的，播放器会交叉溶解接缝并抵消推近。不要为了占位图去改网关。 |
 
-着色器和动画的电影效果不在这一版里做。占位是为了让那两部分可以直接落进来。
+透镜和吸入是视觉模块，不会改回收站网关或路径安全判定。
 
 ## 运行时注意
 
