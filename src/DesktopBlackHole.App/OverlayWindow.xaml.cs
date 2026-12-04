@@ -29,6 +29,8 @@ public partial class OverlayWindow : Window
     private readonly ClickThroughController _clickThrough = new();
     private readonly DispatcherTimer _frame;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly OverlayDrift _drift = OverlayDrift.CreateDefault();
+    private TimeSpan _lastDriftTime;
 
     private IntPtr _hwnd;
     private HwndSource? _source;
@@ -131,6 +133,7 @@ public partial class OverlayWindow : Window
             return;
         }
 
+        ApplyDrift();
         _lens.Parameters.CenterX = ActualWidth / 2;
         _lens.Parameters.CenterY = ActualHeight / 2;
         _lens.Parameters.EventHorizonRadius = _geometry.EventHorizonRadius;
@@ -248,6 +251,36 @@ public partial class OverlayWindow : Window
             ActualWidth / 2,
             ActualHeight / 2,
             _geometry.EventHorizonRadius);
+    }
+
+    private void ApplyDrift()
+    {
+        var now = _clock.Elapsed;
+        var elapsed = now - _lastDriftTime;
+        _lastDriftTime = now;
+        var paused = _dragging || _menuOpen || _cleanup is { IsVisible: true };
+        if (paused)
+        {
+            return;
+        }
+
+        if (elapsed > TimeSpan.FromMilliseconds(250))
+        {
+            elapsed = TimeSpan.FromMilliseconds(33);
+        }
+
+        var area = SystemParameters.WorkArea;
+        var step = _drift.Advance(
+            Left,
+            Top,
+            ActualWidth,
+            ActualHeight,
+            _geometry.EventHorizonRadius,
+            new OverlayDrift.Bounds(area.Left, area.Top, area.Right, area.Bottom),
+            elapsed,
+            paused: false);
+        Left = step.Left;
+        Top = step.Top;
     }
 
     private void ClampIntoView()

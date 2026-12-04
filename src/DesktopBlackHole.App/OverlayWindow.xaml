@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="桌面黑洞"
-        Width="520"
-        Height="520"
+        Width="360"
+        Height="360"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -23,7 +23,7 @@
   <Grid>
     <!-- 透镜画面。不接收点击，命中测试只认事件视界。 -->
     <Grid x:Name="LensHost" IsHitTestVisible="False"/>
-    <Ellipse x:Name="PlaceholderDisk" Width="250" Height="250" IsHitTestVisible="False">
+    <Ellipse x:Name="PlaceholderDisk" Width="173" Height="173" IsHitTestVisible="False">
       <Ellipse.Fill>
         <RadialGradientBrush>
           <GradientStop Color="#00FF6A00" Offset="0.42"/>
@@ -32,14 +32,14 @@
         </RadialGradientBrush>
       </Ellipse.Fill>
     </Ellipse>
-    <Ellipse x:Name="PlaceholderHorizon" Width="156" Height="156" Fill="#F2050505" Stroke="#FFFF8A2A" StrokeThickness="5" IsHitTestVisible="False"/>
+    <Ellipse x:Name="PlaceholderHorizon" Width="108" Height="108" Fill="#F2050505" Stroke="#FFFF8A2A" StrokeThickness="5" IsHitTestVisible="False"/>
     <TextBlock x:Name="PlaceholderLabel"
                Text="清理"
                Foreground="#FFFFB060"
-               FontSize="16"
+               FontSize="12"
                HorizontalAlignment="Center"
                VerticalAlignment="Center"
-               Margin="0,200,0,0"
+               Margin="0,138,0,0"
                IsHitTestVisible="False"/>
     <Canvas x:Name="SuctionHost" IsHitTestVisible="False"/>
   </Grid>
