@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using DesktopBlackHole.Core.Assets;
 using SharpGen.Runtime;
 using Vortice.MediaFoundation;
@@ -8,22 +10,32 @@ namespace DesktopBlackHole.App;
 
 /// <summary>
 /// 用 Media Foundation 逐帧读 H.264。内存里只留当前这一帧，不把整段 1080p 解开。
+/// 解码器跑在后台 MTA 线程上：WPF 界面线程是 STA，直接在上面建源读取器时 H.264 经常解不开，画面就停在静帧。
 /// 打不开或解不出时返回 null，调用方继续用静帧。
 /// </summary>
 internal sealed class H264DiskReader : IDisposable
 {
+    private readonly Thread _thread;
+    private readonly BlockingCollection<Action> _queue = new();
     private IMFSourceReader? _reader;
     private byte[] _pixels = [];
     private int _defaultStride;
     private int _decodedIndex = -1;
     private int _nextIndex;
     private bool _ended;
+    private int _disposed;
     private static readonly object StartupGate = new();
     private static bool _started;
 
-    private H264DiskReader(IMFSourceReader reader)
+    private H264DiskReader()
     {
-        _reader = reader;
+        _thread = new Thread(Pump)
+        {
+            IsBackground = true,
+            Name = "AccretionDiskDecoder",
+        };
+        _thread.SetApartmentState(ApartmentState.MTA);
+        _thread.Start();
     }
 
     public int Width { get; private set; }
@@ -45,34 +57,89 @@ internal sealed class H264DiskReader : IDisposable
             return null;
         }
 
-        IMFSourceReader? reader = null;
+        var reader = new H264DiskReader();
         try
         {
-            EnsureStarted();
-            using (var attributes = MediaFactory.MFCreateAttributes(1))
+            if (!reader.Invoke(() => reader.OpenOnThread(path), TimeSpan.FromSeconds(5)))
             {
-                attributes.Set(SourceReaderAttributeKeys.EnableVideoProcessing, 1u);
-                reader = MediaFactory.MFCreateSourceReaderFromURL(path, attributes);
-            }
-
-            var opened = new H264DiskReader(reader);
-            reader = null;
-            if (!opened.Configure())
-            {
-                opened.Dispose();
+                reader.Dispose();
                 return null;
             }
 
-            return opened;
+            return reader;
         }
         catch (Exception)
         {
-            reader?.Dispose();
+            reader.Dispose();
             return null;
         }
     }
 
     public bool TryAdvanceTo(int index)
+    {
+        if (_disposed != 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            return Invoke(() => TryAdvanceOnThread(index), TimeSpan.FromSeconds(2));
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            _queue.Add(() =>
+            {
+                try
+                {
+                    _reader?.Dispose();
+                    _reader = null;
+                }
+                catch (Exception)
+                {
+                }
+                finally
+                {
+                    done.TrySetResult(true);
+                }
+            });
+            done.Task.Wait(TimeSpan.FromSeconds(1));
+        }
+        catch (Exception)
+        {
+        }
+
+        _queue.CompleteAdding();
+        if (Thread.CurrentThread != _thread)
+        {
+            _thread.Join(TimeSpan.FromSeconds(1));
+        }
+    }
+
+    private bool OpenOnThread(string path)
+    {
+        EnsureStarted();
+        using var attributes = MediaFactory.MFCreateAttributes(1);
+        attributes.Set(SourceReaderAttributeKeys.EnableVideoProcessing, 1u);
+        _reader = MediaFactory.MFCreateSourceReaderFromURL(path, attributes);
+        return Configure();
+    }
+
+    private bool TryAdvanceOnThread(int index)
     {
         if (_reader is null || index < 0 || index >= FrameCount || _pixels.Length == 0)
         {
@@ -104,10 +171,40 @@ internal sealed class H264DiskReader : IDisposable
         return _decodedIndex == index;
     }
 
-    public void Dispose()
+    private void Pump()
     {
-        _reader?.Dispose();
-        _reader = null;
+        foreach (var work in _queue.GetConsumingEnumerable())
+        {
+            work();
+        }
+    }
+
+    private T Invoke<T>(Func<T> func, TimeSpan timeout)
+    {
+        if (Thread.CurrentThread == _thread)
+        {
+            return func();
+        }
+
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _queue.Add(() =>
+        {
+            try
+            {
+                done.TrySetResult(func());
+            }
+            catch (Exception ex)
+            {
+                done.TrySetException(ex);
+            }
+        });
+
+        if (!done.Task.Wait(timeout))
+        {
+            throw new TimeoutException("吸积盘解码超时。");
+        }
+
+        return done.Task.GetAwaiter().GetResult();
     }
 
     private bool Configure()
