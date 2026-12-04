@@ -1,0 +1,274 @@
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using DesktopBlackHole.Core.Absorb;
+using DesktopBlackHole.Core.Cleanup;
+using DesktopBlackHole.Core.Lens;
+using DesktopBlackHole.Core.Overlay;
+using DesktopBlackHole.Windows;
+
+namespace DesktopBlackHole.App;
+
+/// <summary>
+/// 透明置顶叠加层。事件视界外返回 HTTRANSPARENT，点击落到桌面；圆内可以拖动和接收文件。
+/// </summary>
+public partial class OverlayWindow : Window
+{
+    private const int WmNcHitTest = 0x0084;
+    private const int HtTransparent = -1;
+
+    private readonly BlackHoleGeometry _geometry;
+    private readonly IGravitationalLens _lens;
+    private readonly AbsorbCoordinator _absorb;
+    private readonly CleanupPanelModel _panel;
+    private readonly ClickThroughController _clickThrough = new();
+    private readonly DispatcherTimer _frame;
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+
+    private IntPtr _hwnd;
+    private HwndSource? _source;
+    private bool _dragging;
+    private bool _menuOpen;
+    private Point _dragStartScreen;
+    private double _originLeft;
+    private double _originTop;
+    private QuantumCleanupWindow? _cleanup;
+
+    public OverlayWindow(
+        BlackHoleGeometry geometry,
+        IGravitationalLens lens,
+        AbsorbCoordinator absorb,
+        CleanupPanelModel panel)
+    {
+        _geometry = geometry;
+        _lens = lens;
+        _absorb = absorb;
+        _panel = panel;
+        InitializeComponent();
+        Width = geometry.OverlaySize;
+        Height = geometry.OverlaySize;
+
+        var area = SystemParameters.WorkArea;
+        Left = area.Left + (area.Width - Width) / 2;
+        Top = area.Top + (area.Height - Height) / 2;
+
+        _frame = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+        _frame.Tick += OnFrame;
+        SourceInitialized += OnSourceInitialized;
+        Closed += (_, _) => _frame.Stop();
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        _hwnd = new WindowInteropHelper(this).Handle;
+        LayeredWindowNative.ApplyOverlayStyles(_hwnd);
+        _source = HwndSource.FromHwnd(_hwnd);
+        _source?.AddHook(HitTestHook);
+        _frame.Start();
+    }
+
+    private IntPtr HitTestHook(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg != WmNcHitTest || _hwnd == IntPtr.Zero)
+        {
+            return IntPtr.Zero;
+        }
+
+        if (!LayeredWindowNative.TryGetCursorPos(out var pixelX, out var pixelY))
+        {
+            return IntPtr.Zero;
+        }
+
+        var local = ScreenPixelToLocal(pixelX, pixelY);
+        var inside = OverlayHitTest.IsInsideEventHorizon(
+            local.X,
+            local.Y,
+            ActualWidth / 2,
+            ActualHeight / 2,
+            _geometry.EventHorizonRadius);
+        if (!_clickThrough.Update(inside, _dragging, _menuOpen))
+        {
+            return IntPtr.Zero;
+        }
+
+        handled = true;
+        return new IntPtr(HtTransparent);
+    }
+
+    private Point ScreenPixelToLocal(int pixelX, int pixelY)
+    {
+        var pixel = new Point(pixelX, pixelY);
+        if (PresentationSource.FromVisual(this)?.CompositionTarget is { } target)
+        {
+            pixel = target.TransformFromDevice.Transform(pixel);
+        }
+
+        return PointFromScreen(pixel);
+    }
+
+    private void OnFrame(object? sender, EventArgs e)
+    {
+        if (ActualWidth <= 0 || ActualHeight <= 0)
+        {
+            return;
+        }
+
+        _lens.Parameters.CenterX = ActualWidth / 2;
+        _lens.Parameters.CenterY = ActualHeight / 2;
+        _lens.Parameters.EventHorizonRadius = _geometry.EventHorizonRadius;
+        _lens.Parameters.WarpRadius = Math.Min(ActualWidth, ActualHeight) / 2;
+        _lens.Render(new LensRenderContext((int)ActualWidth, (int)ActualHeight, _clock.Elapsed));
+    }
+
+    private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        var position = e.GetPosition(this);
+        if (!Inside(position))
+        {
+            return;
+        }
+
+        _dragging = true;
+        _dragStartScreen = PointToScreen(position);
+        _originLeft = Left;
+        _originTop = Top;
+        CaptureMouse();
+    }
+
+    private void OnMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_dragging || e.LeftButton != MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        var now = PointToScreen(e.GetPosition(this));
+        Left = _originLeft + (now.X - _dragStartScreen.X);
+        Top = _originTop + (now.Y - _dragStartScreen.Y);
+    }
+
+    private void OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_dragging)
+        {
+            return;
+        }
+
+        _dragging = false;
+        ReleaseMouseCapture();
+        ClampIntoView();
+    }
+
+    private void OnRightClick(object sender, MouseButtonEventArgs e)
+    {
+        var menu = new ContextMenu
+        {
+            Background = new SolidColorBrush(Color.FromRgb(20, 14, 10)),
+            Foreground = new SolidColorBrush(Color.FromRgb(244, 230, 212)),
+        };
+        menu.Items.Add(MakeItem("量子清理", (_, _) => OpenCleanup()));
+        menu.Items.Add(MakeItem("退出", (_, _) => Close()));
+        menu.Closed += (_, _) => _menuOpen = false;
+        _menuOpen = true;
+        menu.PlacementTarget = this;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private void OnDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (!Inside(e.GetPosition(this)))
+        {
+            return;
+        }
+
+        OpenCleanup();
+    }
+
+    private void OnPreviewDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void OnFileDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files || files.Length == 0)
+        {
+            return;
+        }
+
+        var position = e.GetPosition(this);
+        var cue = new SuctionCue(files[0], position.X, position.Y, ActualWidth / 2, ActualHeight / 2);
+        var result = _absorb.Absorb(new AbsorbRequest(files, cue));
+        if (!result.Cancelled && result.Outcome is { Sent: false } outcome)
+        {
+            MessageBox.Show(this, outcome.Message, "桌面黑洞", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    private void OpenCleanup()
+    {
+        if (_cleanup is { IsVisible: true })
+        {
+            _cleanup.Activate();
+            return;
+        }
+
+        _cleanup = new QuantumCleanupWindow(_panel)
+        {
+            Owner = this,
+        };
+        _cleanup.Show();
+    }
+
+    private bool Inside(Point position)
+    {
+        return OverlayHitTest.IsInsideEventHorizon(
+            position.X,
+            position.Y,
+            ActualWidth / 2,
+            ActualHeight / 2,
+            _geometry.EventHorizonRadius);
+    }
+
+    private void ClampIntoView()
+    {
+        var screenLeft = SystemParameters.VirtualScreenLeft;
+        var screenTop = SystemParameters.VirtualScreenTop;
+        var screenRight = screenLeft + SystemParameters.VirtualScreenWidth;
+        var screenBottom = screenTop + SystemParameters.VirtualScreenHeight;
+        var centerX = Left + ActualWidth / 2;
+        var centerY = Top + ActualHeight / 2;
+        if (centerX < screenLeft)
+        {
+            Left += screenLeft - centerX;
+        }
+
+        if (centerX > screenRight)
+        {
+            Left -= centerX - screenRight;
+        }
+
+        if (centerY < screenTop)
+        {
+            Top += screenTop - centerY;
+        }
+
+        if (centerY > screenBottom)
+        {
+            Top -= centerY - screenBottom;
+        }
+    }
+
+    private static MenuItem MakeItem(string text, RoutedEventHandler click)
+    {
+        var item = new MenuItem { Header = text };
+        item.Click += click;
+        return item;
+    }
+}

@@ -1,0 +1,53 @@
+<Window x:Class="DesktopBlackHole.App.QuantumCleanupWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="量子清理"
+        Width="460"
+        Height="640"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        FontFamily="Microsoft YaHei UI, Segoe UI">
+  <Border Background="{StaticResource PanelBrush}" CornerRadius="16" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1" Padding="18">
+    <DockPanel>
+      <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+        <TextBlock Text="量子清理" FontSize="22" Foreground="{StaticResource AccentBrush}" MouseLeftButtonDown="DragWindow"/>
+        <Button Content="关闭" HorizontalAlignment="Right" Click="OnClose" Margin="0"/>
+      </Grid>
+      <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+        <TextBlock Text="{Binding LastOutcomeMessage}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"/>
+        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+          <Button Content="全选普通项" Click="OnChooseAll" IsEnabled="{Binding CanChooseAllOrdinary}"/>
+          <Button Content="全不选" Click="OnClear"/>
+          <Button Content="确认送入回收站" Click="OnConfirm"/>
+        </StackPanel>
+      </StackPanel>
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Top">
+          <TextBlock Text="{Binding Transcript}" TextWrapping="Wrap" Foreground="{StaticResource InkBrush}" Margin="0,8,0,12"/>
+          <ComboBox x:Name="DriveBox" DisplayMemberPath="Label" SelectionChanged="OnDriveChanged" Margin="0,0,0,8"/>
+          <Button Content="扫描这块盘" HorizontalAlignment="Left" Click="OnScan" Margin="0,0,0,8"/>
+          <TextBlock Text="系统盘上的清理必须逐项勾选。确认前不会送入回收站，也不会永久删除。"
+                     Foreground="{StaticResource AccentBrush}"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,8"
+                     Visibility="{Binding IsSystemDrive, Converter={StaticResource BoolVis}}"/>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <CheckBox IsChecked="{Binding IsChosen, Mode=TwoWay}">
+                  <TextBlock Text="{Binding Display}" TextWrapping="Wrap" MaxWidth="380"/>
+                </CheckBox>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </DockPanel>
+  </Border>
+</Window>

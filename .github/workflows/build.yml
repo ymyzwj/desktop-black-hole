@@ -1,0 +1,30 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: 编译整个解决方案
+        run: dotnet build DesktopBlackHole.sln --configuration Release
+      - name: 核心测试
+        run: dotnet test DesktopBlackHole.sln --configuration Release --no-build
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: 编译整个解决方案
+        run: dotnet build DesktopBlackHole.sln --configuration Release
+      - name: 核心测试
+        run: dotnet test DesktopBlackHole.sln --configuration Release --no-build
