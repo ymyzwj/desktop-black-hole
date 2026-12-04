@@ -36,8 +36,7 @@ public sealed class CleanupPanelModel : INotifyPropertyChanged
         _narrator = narrator;
         _sink = sink;
         Drives = drives.GetFixedDrives();
-        _selectedDrive = Drives.FirstOrDefault(drive => drive.IsSystemDrive)?.Root
-            ?? Drives.FirstOrDefault()?.Root;
+        // 系统盘不预选：打开面板时不选任何盘，由用户点选后再扫描。
         AddMessage(new CleanupChatLine(CleanupSpeaker.Quantum, _narrator.Welcome));
         if (Drives.Count == 0)
         {

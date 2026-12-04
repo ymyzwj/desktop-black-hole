@@ -66,7 +66,10 @@ public class QuantumCleanupTests
         Assert.Contains(model.Messages, line =>
             line.Speaker == CleanupSpeaker.Quantum && line.Text.Contains("量子清理助手", StringComparison.Ordinal));
         Assert.DoesNotContain(model.Messages, line => line.Speaker == CleanupSpeaker.User);
+        Assert.Null(model.SelectedDrive);
+        Assert.False(model.CanScan);
 
+        model.SelectedDrive = @"C:\";
         model.Scan();
 
         var userLine = Assert.Single(model.Messages, line => line.Speaker == CleanupSpeaker.User);
@@ -101,6 +104,7 @@ public class QuantumCleanupTests
         var sink = new RecordingRecycleBin();
         var model = Panel(sink, new FixedScanner(Candidate(@"C:\Users\Ada\AppData\Local\Temp\a.tmp", "用户临时文件")));
 
+        model.SelectedDrive = @"C:\";
         model.Scan();
         model.SelectedDrive = @"D:\";
         model.Scan();
@@ -127,6 +131,7 @@ public class QuantumCleanupTests
                 Candidate(@"C:\Windows\Temp\b.tmp", "Windows 临时文件"),
                 lie));
 
+        model.SelectedDrive = @"C:\";
         model.Scan();
         Assert.Equal(2, model.Rows.Count);
         model.Rows.Single(row => row.FullPath.EndsWith("a.tmp", StringComparison.OrdinalIgnoreCase)).IsChosen = true;
@@ -147,6 +152,10 @@ public class QuantumCleanupTests
                 Candidate(@"C:\Users\Ada\AppData\Local\Temp\a.tmp", "用户临时文件"),
                 Candidate(@"C:\Windows\Temp\b.tmp", "Windows 临时文件")));
 
+        Assert.Null(model.SelectedDrive);
+        Assert.False(model.CanScan);
+
+        model.SelectedDrive = @"C:\";
         model.Scan();
 
         Assert.True(model.IsSystemDrive);
