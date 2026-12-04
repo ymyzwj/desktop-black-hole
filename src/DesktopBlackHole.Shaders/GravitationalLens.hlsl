@@ -53,8 +53,16 @@ float2 DistortUv(float2 uv)
 
 float KeyGreenAlpha(float4 color)
 {
-    float isKey = color.g >= 0.78 && color.g > color.r + 0.31 && color.g > color.b + 0.31 ? 1.0 : 0.0;
-    return color.a * (1.0 - isKey);
+    float excess = color.g - max(color.r, color.b);
+    float key = smoothstep(0.10, 0.35, excess);
+    return color.a * (1.0 - key);
+}
+
+float3 DespillGreen(float3 color)
+{
+    float limit = max(color.r, color.b);
+    color.g = min(color.g, limit);
+    return color;
 }
 
 float4 ProceduralDisk(float r, float2 delta)
@@ -113,6 +121,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         float2 diskUv = 0.5 + delta / max(warpRadius, 1e-5) * 0.5;
         float4 disk = accretion.Sample(accretionSampler, saturate(diskUv));
         disk.a = KeyGreenAlpha(disk);
+        disk.rgb = DespillGreen(disk.rgb);
         color.rgb = lerp(color.rgb, disk.rgb, disk.a);
         color.a = max(color.a, disk.a * fade);
     }

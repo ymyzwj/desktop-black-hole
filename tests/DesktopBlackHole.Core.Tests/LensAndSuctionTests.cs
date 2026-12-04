@@ -84,7 +84,22 @@ public class LensUvWarpTests
     [InlineData(0, 1, 0, 0, 0)]
     public void GreenScreenKeyRemovesFlowBackdrop(float r, float g, float b, float sourceAlpha, float expected)
     {
-        Assert.Equal(expected, LensUvWarp.KeyGreenAlpha(r, g, b, sourceAlpha));
+        Assert.Equal(expected, LensUvWarp.KeyGreenAlpha(r, g, b, sourceAlpha), 5);
+    }
+
+    [Fact]
+    public void GreenScreenKeySoftensFringeAndDespills()
+    {
+        var mid = LensUvWarp.KeyGreenAlpha(0.25f, 0.55f, 0.20f, 1f);
+        Assert.InRange(mid, 0.05f, 0.95f);
+
+        var red = 0.25f;
+        var green = 0.55f;
+        var blue = 0.20f;
+        LensUvWarp.DespillGreen(ref red, ref green, ref blue);
+        Assert.Equal(0.25f, red, 5);
+        Assert.Equal(0.25f, green, 5);
+        Assert.Equal(0.20f, blue, 5);
     }
 }
 

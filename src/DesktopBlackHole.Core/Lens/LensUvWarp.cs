@@ -99,8 +99,9 @@ public static class LensUvWarp
     }
 
     /// <summary>
-    /// Google Flow 绿幕按 <c>#00FF00</c> 抠像，并容忍接近的绿底。
-    /// 来源已有透明度时先尊重 alpha，再去掉仍偏绿的像素。
+    /// Google Flow 绿幕按 <c>#00FF00</c> 抠像。
+    /// 按绿色超出红/蓝通道的程度做软抠，避免硬阈值在边缘留下残绿。
+    /// 来源已有透明度时先尊重 alpha。
     /// </summary>
     public static float KeyGreenAlpha(float red, float green, float blue, float sourceAlpha = 1f)
     {
@@ -109,8 +110,21 @@ public static class LensUvWarp
             return 0f;
         }
 
-        var isKey = green >= 0.78f && green > red + 0.31f && green > blue + 0.31f;
-        return isKey ? 0f : sourceAlpha;
+        var excess = green - MathF.Max(red, blue);
+        var key = Smoothstep(0.10f, 0.35f, excess);
+        return sourceAlpha * (1f - key);
+    }
+
+    /// <summary>
+    /// 把半透明边缘里剩下的绿溢去掉，避免抠完还带一圈绿边。
+    /// </summary>
+    public static void DespillGreen(ref float red, ref float green, ref float blue)
+    {
+        var limit = MathF.Max(red, blue);
+        if (green > limit)
+        {
+            green = limit;
+        }
     }
 
     private static float SafeDivide(float value, float aspect)
