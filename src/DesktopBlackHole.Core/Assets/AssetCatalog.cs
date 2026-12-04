@@ -8,7 +8,7 @@ public static class AssetCatalog
     public static IReadOnlyList<AssetSlot> Slots { get; } =
     [
         new("black-hole", "assets/black-hole/event-horizon.png", false, "事件视界透明 PNG"),
-        new("accretion-disk", "assets/accretion-disk/disk.png", false, "吸积盘静帧。同目录的 loop/*.png 或 disk-*.png 会循环播放；disk.webm 留给抽出循环帧。"),
+        new("accretion-disk", "assets/accretion-disk/disk.png", false, "吸积盘静帧。有 disk-loop.mp4 时逐帧播放；否则用 loop/ 帧，再否则用这张静帧。"),
         new("warp-reference", "assets/warp-reference", true, "弯曲效果参考图，运行时不加载"),
     ];
 

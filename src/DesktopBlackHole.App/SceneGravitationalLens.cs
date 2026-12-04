@@ -34,6 +34,7 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
     private readonly List<LoopFrame> _loopFrames = [];
     private double _loopFps = AccretionDiskLocator.DefaultFramesPerSecond;
     private int _loopIndex = -1;
+    private AccretionDiskLoopPlayer? _player;
 
     public SceneGravitationalLens(string? contentRoot = null)
     {
@@ -127,6 +128,7 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
 
     public void Dispose()
     {
+        _player?.Dispose();
         _d3d?.Dispose();
     }
 
@@ -214,6 +216,13 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
 
         var disk = AccretionDiskLocator.Find(_contentRoot);
         _loopFps = disk.FramesPerSecond;
+        // 官方 mp4 逐帧解码。打不开时才把 loop/ 整段读进来；没有帧就留着上面的静帧。
+        _player = AccretionDiskLoopPlayer.TryOpen(disk.LoopVideoPath);
+        if (_player is not null)
+        {
+            return;
+        }
+
         foreach (var path in disk.LoopFramePaths)
         {
             if (TryLoadBgra(path, out var pixels, out var width, out var height, out var stride))
@@ -225,6 +234,19 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
 
     private void ApplyLoopFrame(TimeSpan elapsed)
     {
+        if (_player is not null)
+        {
+            if (_player.TryPresent(elapsed))
+            {
+                _accretion = _player.Pixels;
+                _accretionWidth = _player.Width;
+                _accretionHeight = _player.Height;
+                _accretionStride = _player.Stride;
+            }
+
+            return;
+        }
+
         if (_loopFrames.Count == 0)
         {
             return;

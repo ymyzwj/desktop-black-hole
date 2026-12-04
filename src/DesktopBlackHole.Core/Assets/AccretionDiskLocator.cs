@@ -1,17 +1,19 @@
 namespace DesktopBlackHole.Core.Assets;
 
-/// <summary>吸积盘静帧、循环帧和预留的 webm 路径。缺动画时只用静帧。</summary>
+/// <summary>吸积盘静帧、循环视频、循环帧和预留的 webm 路径。视频解不开时退回循环帧或静帧。</summary>
 public sealed record AccretionDiskAssets(
     string? StillPath,
     string? VideoPath,
     IReadOnlyList<string> LoopFramePaths,
-    double FramesPerSecond);
+    double FramesPerSecond,
+    string? LoopVideoPath = null);
 
 public static class AccretionDiskLocator
 {
     public const string RelativeDirectory = "assets/accretion-disk";
     public const string StillFileName = "disk.png";
     public const string VideoFileName = "disk.webm";
+    public const string LoopVideoFileName = "disk-loop.mp4";
     public const string LoopDirectoryName = "loop";
     public const string FpsFileName = "loop.fps";
     public const double DefaultFramesPerSecond = 30;
@@ -22,11 +24,13 @@ public static class AccretionDiskLocator
         var dir = Path.Combine(contentRoot, "assets", "accretion-disk");
         var still = Path.Combine(dir, StillFileName);
         var video = Path.Combine(dir, VideoFileName);
+        var loopVideo = Path.Combine(dir, LoopVideoFileName);
         return new AccretionDiskAssets(
             File.Exists(still) ? still : null,
             File.Exists(video) ? video : null,
             ListLoopFrames(dir),
-            ReadFramesPerSecond(dir));
+            ReadFramesPerSecond(dir),
+            File.Exists(loopVideo) ? loopVideo : null);
     }
 
     private static IReadOnlyList<string> ListLoopFrames(string dir)

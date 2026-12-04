@@ -4,7 +4,7 @@
 
 - 透明、置顶、事件视界外点击穿透到桌面。
 - 删除只走回收站。没有永久删除 API。未确认不会删。系统关键路径即使确认也拒绝。
-- 引力透镜和螺旋吸入已经接入。美术按 `#00FF00` 绿幕抠像，缺图也能启动。
+- 引力透镜和螺旋吸入已经接入。美术按 `#00FF00` 绿幕抠像，缺图也能启动。有 `disk-loop.mp4` 时吸积盘逐帧循环播放。
 
 本环境可以编译并跑核心测试。透明窗口本身要在 64 位 Windows 上启动。
 
@@ -101,7 +101,7 @@ flowchart LR
 | 引力透镜 | `SceneGravitationalLens`，HLSL `DistortUv` 与 `LensUvWarp` 同一公式；Windows 上优先 D3D11，否则 CPU 呈现 | 参数仍由叠加层每帧写入。占位实现 `PlaceholderGravitationalLens` 还在。 |
 | 吸入动画 | `SpiralSuctionAnimation`，从投放点螺旋进入黑洞 | 有 Dispatcher 时播放短动画，否则同步完成。只做表现，不移动或删除文件。占位实现 `ImmediateSuctionAnimation` 还在。 |
 | 量子清理 | 对话面板，脚本台词 `ScriptedCleanupNarrator` | 新的提议实现 `ICleanupScanner`，加进 `App.xaml.cs` 的扫描器列表。不要在扫描器里删除。台词可替换 `ICleanupNarrator`；欢迎、选盘、扫描、扫描后和确认后的节奏都从这里出。 |
-| 美术 | 按 `assets/README.md` 加载事件视界和吸积盘，缺失也能启动。有 `loop/` 帧时循环播放，否则用静帧 | 透镜会按 `#00FF00` 绿幕抠像。不要为了占位图去改网关。 |
+| 美术 | 按 `assets/README.md` 加载事件视界和吸积盘，缺失也能启动。有 `disk-loop.mp4` 时逐帧播放，否则有 `loop/` 帧时循环，再否则用静帧 | 透镜会按 `#00FF00` 绿幕抠像。循环视频不是无缝的，播放器会交叉溶解接缝并抵消推近。不要为了占位图去改网关。 |
 
 透镜和吸入是视觉模块，不会改回收站网关或路径安全判定。
 
