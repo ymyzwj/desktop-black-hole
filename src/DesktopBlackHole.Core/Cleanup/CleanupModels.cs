@@ -18,7 +18,46 @@ public sealed record CleanupReviewList(
     bool RequiresExplicitReview,
     IReadOnlyList<CleanupCandidate> Items);
 
-public sealed record DriveChoice(string Root, string Label, bool IsSystemDrive);
+public sealed record DriveChoice(string Root, string Label, bool IsSystemDrive)
+{
+    /// <summary>界面显示用的盘符，去掉根目录末尾的反斜杠：C:\ → C:。</summary>
+    public string DisplayRoot => Root.TrimEnd('\\');
+
+    /// <summary>下拉框里的显示名，例如 C: · 系统盘。</summary>
+    public string DisplayName => DisplayRoot + (IsSystemDrive ? " · 系统盘" : " · 数据盘");
+}
+
+/// <summary>对话里的说话人。状态行用于「正在回复 / 正在理解你的意思...」。</summary>
+public enum CleanupSpeaker
+{
+    /// <summary>量子清理助手。</summary>
+    Quantum = 0,
+
+    /// <summary>用户。</summary>
+    User = 1,
+
+    /// <summary>临时的思考状态，扫描结束就移除。</summary>
+    Status = 2,
+}
+
+/// <summary>
+/// 量子清理面板的一条对话消息。只读记录，新增或移除交给界面模型的消息集合。
+/// </summary>
+public sealed record CleanupChatLine(CleanupSpeaker Speaker, string Text, string? StatusTitle = null)
+{
+    public string SpeakerLabel => Speaker switch
+    {
+        CleanupSpeaker.Quantum => "量子",
+        CleanupSpeaker.User => "你",
+        _ => string.IsNullOrWhiteSpace(StatusTitle) ? "正在回复" : StatusTitle,
+    };
+
+    public bool IsAssistant => Speaker == CleanupSpeaker.Quantum;
+
+    public bool IsUser => Speaker == CleanupSpeaker.User;
+
+    public bool IsStatus => Speaker == CleanupSpeaker.Status;
+}
 
 /// <summary>量子清理列表中的一行。勾选状态只存在于界面模型，确认时才变成审阅列表。</summary>
 public sealed class CleanupRow : INotifyPropertyChanged
@@ -39,15 +78,23 @@ public sealed class CleanupRow : INotifyPropertyChanged
 
     public PathRisk Risk => Candidate.Assessment.Risk;
 
-    public string Display
+    public bool IsNeedsReview => Risk == PathRisk.NeedsReview;
+
+    public string RiskLabel => IsNeedsReview ? "需审阅" : "可回收";
+
+    public string FileName
     {
         get
         {
-            var risk = Risk == PathRisk.NeedsReview ? "需审阅" : "可回收";
-            var size = Candidate.SizeBytes is long bytes ? "  " + FormatSize(bytes) : string.Empty;
-            return risk + "  " + Category + size + "\n" + FullPath;
+            var name = WindowsPath.FileName(FullPath);
+            return string.IsNullOrEmpty(name) ? FullPath : name;
         }
     }
+
+    public string SizeLabel => Candidate.SizeBytes is long bytes ? FormatSize(bytes) : "大小未知";
+
+    public string Display => RiskLabel + "  " + Category + (Candidate.SizeBytes is long bytes ? "  " + FormatSize(bytes) : string.Empty)
+        + "\n" + FullPath;
 
     public bool IsChosen
     {

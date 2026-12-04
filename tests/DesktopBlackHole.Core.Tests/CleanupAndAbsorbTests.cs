@@ -57,6 +57,92 @@ public class QuantumCleanupTests
     }
 
     [Fact]
+    public void ChatNarrationRecordsWelcomeDriveSelectionAndScan()
+    {
+        var sink = new RecordingRecycleBin();
+        var model = Panel(sink, new FixedScanner(Candidate(@"C:\Users\Ada\AppData\Local\Temp\a.tmp", "用户临时文件")));
+
+        Assert.Contains("量子清理助手", model.Transcript, StringComparison.Ordinal);
+        Assert.Contains(model.Messages, line =>
+            line.Speaker == CleanupSpeaker.Quantum && line.Text.Contains("量子清理助手", StringComparison.Ordinal));
+        Assert.DoesNotContain(model.Messages, line => line.Speaker == CleanupSpeaker.User);
+        Assert.Null(model.SelectedDrive);
+        Assert.False(model.CanScan);
+
+        model.SelectedDrive = @"C:\";
+        model.Scan();
+
+        var userLine = Assert.Single(model.Messages, line => line.Speaker == CleanupSpeaker.User);
+        Assert.Contains("C:（系统盘）", userLine.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain(@"C:\", userLine.Text, StringComparison.Ordinal);
+        Assert.Contains(model.Messages, line =>
+            line.Speaker == CleanupSpeaker.Quantum
+            && line.Text.Contains("临时文件", StringComparison.Ordinal)
+            && line.Text.Contains("扫描", StringComparison.Ordinal));
+        Assert.Contains("系统盘", model.Transcript, StringComparison.Ordinal);
+        Assert.DoesNotContain(model.Messages, line => line.Speaker == CleanupSpeaker.Status);
+        Assert.Equal("a.tmp", Assert.Single(model.Rows).FileName);
+    }
+
+    [Fact]
+    public void SelectingDriveDoesNotScanUntilAsked()
+    {
+        var sink = new RecordingRecycleBin();
+        var model = Panel(sink, new FixedScanner(Candidate(@"C:\Users\Ada\AppData\Local\Temp\a.tmp", "用户临时文件")));
+
+        model.SelectedDrive = @"D:\";
+
+        Assert.Null(model.Review);
+        Assert.Empty(model.Rows);
+        Assert.DoesNotContain(model.Messages, line => line.Speaker == CleanupSpeaker.User);
+        Assert.Empty(sink.Calls);
+    }
+
+    [Fact]
+    public void ChangingDriveAddsASecondUserSelectionLine()
+    {
+        var sink = new RecordingRecycleBin();
+        var model = Panel(sink, new FixedScanner(Candidate(@"C:\Users\Ada\AppData\Local\Temp\a.tmp", "用户临时文件")));
+
+        model.SelectedDrive = @"C:\";
+        model.Scan();
+        model.SelectedDrive = @"D:\";
+        model.Scan();
+
+        var userLines = model.Messages.Where(line => line.Speaker == CleanupSpeaker.User).ToList();
+        Assert.Equal(2, userLines.Count);
+        Assert.Contains(userLines, line => line.Text.Contains("C:（系统盘）", StringComparison.Ordinal));
+        Assert.Contains(userLines, line => line.Text.Contains("D:（数据盘）", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ConfirmedCommitSendsOnlyCheckedScannedPaths()
+    {
+        var lie = new CleanupCandidate(
+            @"C:\Windows\System32\cmd.exe",
+            12,
+            "伪装",
+            new PathAssessment(@"C:\Windows\System32\cmd.exe", PathRisk.Ordinary, "撒谎", true));
+        var sink = new RecordingRecycleBin();
+        var model = Panel(
+            sink,
+            new FixedScanner(
+                Candidate(@"C:\Users\Ada\AppData\Local\Temp\a.tmp", "用户临时文件"),
+                Candidate(@"C:\Windows\Temp\b.tmp", "Windows 临时文件"),
+                lie));
+
+        model.SelectedDrive = @"C:\";
+        model.Scan();
+        Assert.Equal(2, model.Rows.Count);
+        model.Rows.Single(row => row.FullPath.EndsWith("a.tmp", StringComparison.OrdinalIgnoreCase)).IsChosen = true;
+
+        var outcome = model.CommitChosen();
+
+        Assert.True(outcome.Sent);
+        Assert.Equal([@"C:\Users\Ada\AppData\Local\Temp\a.tmp"], sink.Calls.Single());
+    }
+
+    [Fact]
     public void SystemDrivePanelDoesNotPreselectOrBulkSelect()
     {
         var sink = new RecordingRecycleBin();
@@ -66,6 +152,10 @@ public class QuantumCleanupTests
                 Candidate(@"C:\Users\Ada\AppData\Local\Temp\a.tmp", "用户临时文件"),
                 Candidate(@"C:\Windows\Temp\b.tmp", "Windows 临时文件")));
 
+        Assert.Null(model.SelectedDrive);
+        Assert.False(model.CanScan);
+
+        model.SelectedDrive = @"C:\";
         model.Scan();
 
         Assert.True(model.IsSystemDrive);
