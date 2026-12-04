@@ -31,6 +31,28 @@ public static class LayeredWindowNative
         SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, SwpNoMove | SwpNoSize | SwpNoZOrder | SwpFrameChanged);
     }
 
+    /// <summary>任一鼠标键按下。藏窗截屏必须躲开这段时间，否则拖动和右键会穿透。</summary>
+    public static bool IsAnyMouseButtonDown()
+    {
+        try
+        {
+            return IsButtonDown(0x01) || IsButtonDown(0x02) || IsButtonDown(0x04);
+        }
+        catch (DllNotFoundException)
+        {
+            return false;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsButtonDown(int virtualKey)
+    {
+        return (GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+    }
+
     public static bool TryGetCursorPos(out int x, out int y)
     {
         if (!GetCursorPos(out var point))
@@ -73,6 +95,9 @@ public static class LayeredWindowNative
     {
         return IntPtr.Size == 8 ? SetWindowLong64(hWnd, nIndex, value) : SetWindowLong32(hWnd, nIndex, value);
     }
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetCursorPos(out PointNative point);

@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using DesktopBlackHole.Core.Assets;
 using DesktopBlackHole.Core.Lens;
+using DesktopBlackHole.Core.Overlay;
 using DesktopBlackHole.Windows;
 
 namespace DesktopBlackHole.App;
@@ -31,6 +32,12 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
     private int _pixelHeight;
     private int _stride;
     private bool _assetsLoaded;
+    private bool _hasFreshCapture;
+    private bool _hasAttemptedCapture;
+    private TimeSpan _lastCaptureElapsed;
+    private int _captureX;
+    private int _captureY;
+    private byte[]? _captureScratch;
     private readonly List<LoopFrame> _loopFrames = [];
     private double _loopFps = AccretionDiskLocator.DefaultFramesPerSecond;
     private int _loopIndex = -1;
@@ -79,7 +86,8 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
             return;
         }
 
-        var captured = TryCaptureScene(_window, pixelSize.Width, pixelSize.Height);
+        var captured = TryCaptureScene(_window, pixelSize.Width, pixelSize.Height, context.Elapsed, context.AllowBackgroundCapture);
+        // 参数在 DIP 里写，渲染目标是物理像素。先按同一比例放大，再除以物理宽高，中心才仍是 0.5。
         var physical = LensUvWarp.ScaleToPhysicalPixels(
             Parameters,
             context.ViewportWidth,
@@ -138,13 +146,15 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
         _d3d?.Dispose();
     }
 
-    private bool TryCaptureScene(Window window, int width, int height)
+    private bool TryCaptureScene(Window window, int width, int height, TimeSpan elapsed, bool allowBackgroundCapture)
     {
         var hwnd = new WindowInteropHelper(window).Handle;
 
         if (_scene is null || _scene.Length < _stride * height)
         {
             _scene = new byte[_stride * height];
+            _hasFreshCapture = false;
+            _hasAttemptedCapture = false;
         }
 
         // GetWindowRect 是物理像素，和 BitBlt 一致。PointToScreen 在部分缩放下会偏，造成透镜对错壁纸。
@@ -164,8 +174,33 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
             y = (int)Math.Round(topLeft.Y);
         }
 
-        // 不用 WDA_EXCLUDEFROMCAPTURE：BitBlt 会把排除区域打成黑块，透镜看起来就像一张静止贴图。
-        return DesktopScreenCapture.TryCaptureBehindWindow(hwnd, x, y, width, height, _scene, _stride);
+        var moved = _hasFreshCapture && Math.Abs(x - _captureX) + Math.Abs(y - _captureY) >= 4;
+        TimeSpan? since = _hasAttemptedCapture ? elapsed - _lastCaptureElapsed : null;
+        if (!BackgroundCapturePolicy.ShouldRefresh(_hasFreshCapture, since, !allowBackgroundCapture, moved))
+        {
+            return _hasFreshCapture;
+        }
+
+        if (_captureScratch is null || _captureScratch.Length < _stride * height)
+        {
+            _captureScratch = new byte[_stride * height];
+        }
+
+        // 不用 WDA_EXCLUDEFROMCAPTURE：BitBlt 会把排除区域打成黑块。
+        // 藏窗只在这一下发生，失败也先记下时间，避免每帧重试把窗口打闪。
+        _hasAttemptedCapture = true;
+        _lastCaptureElapsed = elapsed;
+        var captured = DesktopScreenCapture.TryCaptureBehindWindow(hwnd, x, y, width, height, _captureScratch, _stride);
+        if (!captured || _scene is null)
+        {
+            return _hasFreshCapture;
+        }
+
+        Buffer.BlockCopy(_captureScratch, 0, _scene, 0, _stride * height);
+        _captureX = x;
+        _captureY = y;
+        _hasFreshCapture = true;
+        return true;
     }
 
     private void EnsureBitmap(int width, int height, double dpiX, double dpiY)
@@ -180,6 +215,8 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
         _stride = width * 4;
         _pixels = new byte[_stride * height];
         _scene = new byte[_stride * height];
+        _hasFreshCapture = false;
+        _hasAttemptedCapture = false;
         _bitmap = new WriteableBitmap(width, height, dpiX, dpiY, PixelFormats.Pbgra32, null);
         if (_image is not null)
         {

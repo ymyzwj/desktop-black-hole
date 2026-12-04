@@ -15,7 +15,20 @@ public class OverlayDriftTests
         Assert.Equal(70, BlackHoleGeometry.Default.Center);
         Assert.Equal(140 * 0.44, BlackHoleGeometry.Default.InteractiveRadius);
         Assert.True(BlackHoleGeometry.Default.InteractiveRadius > BlackHoleGeometry.Default.EventHorizonRadius);
-        Assert.True(BlackHoleGeometry.Default.InteractiveRadius < BlackHoleGeometry.Default.Center);
+        Assert.True(BlackHoleGeometry.Default.InteractiveRadius < BlackHoleGeometry.Default.WarpRadius);
+        Assert.True(BlackHoleGeometry.Default.WarpRadius < BlackHoleGeometry.Default.Center);
+        Assert.Equal(140 * BlackHoleGeometry.WarpRadiusFactor, BlackHoleGeometry.Default.WarpRadius);
+    }
+
+    [Fact]
+    public void BackgroundCaptureDoesNotRefreshEveryFrameOrWhileSuppressed()
+    {
+        Assert.True(BackgroundCapturePolicy.ShouldRefresh(false, null, suppressCloak: false, contentMoved: false));
+        Assert.False(BackgroundCapturePolicy.ShouldRefresh(false, null, suppressCloak: true, contentMoved: true));
+        Assert.False(BackgroundCapturePolicy.ShouldRefresh(true, TimeSpan.FromMilliseconds(33), false, true));
+        Assert.True(BackgroundCapturePolicy.ShouldRefresh(true, BackgroundCapturePolicy.RefreshInterval, false, true));
+        Assert.False(BackgroundCapturePolicy.ShouldRefresh(true, BackgroundCapturePolicy.RefreshInterval, false, false));
+        Assert.True(BackgroundCapturePolicy.ShouldRefresh(true, BackgroundCapturePolicy.IdleRefreshInterval, false, false));
     }
 
     [Fact]

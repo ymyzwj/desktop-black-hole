@@ -45,8 +45,9 @@ internal static class SoftwareLensRenderer
                     continue;
                 }
 
-                var fade = 1f - LensUvWarp.Smoothstep(warpRadius * 0.92f, warpRadius, r);
-                float b = 0, g = 0, red = 0, a = fade;
+                var fade = LensUvWarp.EdgeFade(r, warpRadius);
+                // 截屏失败时不要铺一块半透明黑圆。没有场景就从全透明开始，只画视界和盘。
+                float b = 0, g = 0, red = 0, a = 0;
 
                 if (r < eventHorizon)
                 {

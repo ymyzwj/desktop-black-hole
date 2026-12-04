@@ -17,12 +17,18 @@ public sealed class LensParameters
 
 public sealed class LensRenderContext
 {
-    public LensRenderContext(int viewportWidth, int viewportHeight, TimeSpan elapsed, object? graphicsDevice = null)
+    public LensRenderContext(
+        int viewportWidth,
+        int viewportHeight,
+        TimeSpan elapsed,
+        object? graphicsDevice = null,
+        bool allowBackgroundCapture = true)
     {
         ViewportWidth = viewportWidth;
         ViewportHeight = viewportHeight;
         Elapsed = elapsed;
         GraphicsDevice = graphicsDevice;
+        AllowBackgroundCapture = allowBackgroundCapture;
     }
 
     public int ViewportWidth { get; }
@@ -33,6 +39,9 @@ public sealed class LensRenderContext
 
     /// <summary>留给 D3D 设备。占位实现不使用。</summary>
     public object? GraphicsDevice { get; }
+
+    /// <summary>为 false 时这一帧不许藏窗截屏。鼠标按下时叠加层会关掉它。</summary>
+    public bool AllowBackgroundCapture { get; }
 }
 
 /// <summary>

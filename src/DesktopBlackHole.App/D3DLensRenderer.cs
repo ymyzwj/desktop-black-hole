@@ -216,6 +216,7 @@ internal sealed class D3DLensRenderer : IDisposable
                 MaxLOD = float.MaxValue,
             });
             // 着色器已经预乘 alpha。再开 AlphaBlend 会把 rgb 乘两次 a，半透明边缘发黑。
+            // 原样写入，和 CPU 路径的预乘结果一致。
             _blend = _device.CreateBlendState(BlendDescription.Opaque);
             _constants = _device.CreateBuffer(
                 (uint)Marshal.SizeOf<LensConstants>(),

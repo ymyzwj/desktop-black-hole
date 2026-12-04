@@ -37,6 +37,7 @@ public static class DesktopScreenCapture
 
     /// <summary>
     /// 截取叠加层背后的画面。先把窗口从 DWM 合成里藏起来，再拷屏，避免 <c>WDA_EXCLUDEFROMCAPTURE</c> 把这块打成黑，也避免把透镜自己再吃进去。
+    /// 藏窗会让这块矩形闪一下，调用方只能低频调用，并且鼠标按下时不要进来。
     /// </summary>
     public static bool TryCaptureBehindWindow(IntPtr hwnd, int screenX, int screenY, int width, int height, byte[] buffer, int stride)
     {
@@ -60,7 +61,8 @@ public static class DesktopScreenCapture
             if (cloaked)
             {
                 TrySetCloaked(hwnd, false);
-                DwmFlushSafe();
+                // 不再第二次 DwmFlush。解开之后下一帧合成会把窗口画回来，
+                // 避免每次截屏都空等两个垂直同步，把界面线程卡住大约两帧。
             }
         }
     }

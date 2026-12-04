@@ -74,7 +74,7 @@ flowchart LR
 - 指针在外面：返回 `HTTRANSPARENT`，点击落到桌面或下面的窗口。
 - 正在拖动，或右键菜单开着：暂时不穿透，避免操作被掐断。
 
-默认叠加层是 140，事件视界半径 24，可点半径约为叠加层的 0.44 倍（`BlackHoleGeometry.InteractiveRadius`）。透镜画面本身不接收点击，由一层几乎全透明的命中圆接下鼠标。引力透镜把壁纸和附近图标弯进名为 `LensHost` 的网格。吸入动画画在 `SuctionHost` 里，只是视觉效果。
+默认叠加层是 140，事件视界半径 24，可点半径约为叠加层的 0.44 倍（`BlackHoleGeometry.InteractiveRadius`）。弯曲半径略小于窗口半边，外沿在矩形里面淡出。透镜参数、命中和拖动都用设备无关像素；`PointToScreen` 的物理像素要先除掉 DPI 缩放再加到 `Left`/`Top`。透镜画面本身不接收点击，由一层几乎全透明的命中圆接下鼠标。引力透镜把壁纸和附近图标弯进名为 `LensHost` 的网格。背后画面不是每帧藏窗去截，截不到时也不铺黑圆盘。吸入动画画在 `SuctionHost` 里，只是视觉效果。
 
 命中规则的纯逻辑在 `ClickThroughController` 和 `OverlayHitTest`，不依赖窗口。
 

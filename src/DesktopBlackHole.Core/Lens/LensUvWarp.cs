@@ -15,7 +15,36 @@ public static class LensUvWarp
     /// <summary>弯曲在最外沿平滑收回，避免和未扭曲桌面之间出现硬边。</summary>
     public const float WarpFalloffStart = 0.85f;
 
+    /// <summary>
+    /// 透镜不透明度从弯曲半径的这里开始淡出，到弯曲半径处完全透明。
+    /// 与 <c>GravitationalLens.hlsl</c> 里的 <c>EdgeFadeStart</c> 保持一致。
+    /// 必须明显早于 1，否则淡出贴在窗口矩形上会被切成硬边。
+    /// </summary>
+    public const float EdgeFadeStart = 0.62f;
+
     public readonly record struct Uv(float U, float V);
+
+    /// <summary>弯曲区域外沿的透明度。1 为不透明，0 为完全让出桌面。</summary>
+    public static float EdgeFade(float radius, float warpRadius)
+    {
+        if (warpRadius <= 0f || float.IsNaN(warpRadius) || float.IsInfinity(warpRadius) || float.IsNaN(radius))
+        {
+            return 0f;
+        }
+
+        if (radius >= warpRadius)
+        {
+            return 0f;
+        }
+
+        var start = warpRadius * EdgeFadeStart;
+        if (radius <= start)
+        {
+            return 1f;
+        }
+
+        return 1f - Smoothstep(start, warpRadius, radius);
+    }
 
     public static void ToShaderParameters(
         LensParameters parameters,

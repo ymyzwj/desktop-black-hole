@@ -25,6 +25,8 @@ cbuffer Lens : register(b0)
 static const float HorizonSoftening = 0.18;
 static const float PullScale = 0.9;
 static const float WarpFalloffStart = 0.85;
+// 与 LensUvWarp.EdgeFadeStart 一致。淡出从弯曲半径内侧就开始，避免贴着窗口矩形被切成硬边。
+static const float EdgeFadeStart = 0.62;
 
 float2 DistortUv(float2 uv)
 {
@@ -99,8 +101,9 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         return float4(0, 0, 0, 0);
     }
 
-    float fade = 1.0 - smoothstep(warpRadius * 0.92, warpRadius, r);
-    float4 color = float4(0, 0, 0, fade);
+    float fade = 1.0 - smoothstep(warpRadius * EdgeFadeStart, warpRadius, r);
+    // 截屏失败时不要把弯曲半径涂成黑圆盘。没有场景就保持透明，只留事件视界和吸积盘。
+    float4 color = float4(0, 0, 0, 0);
 
     if (r < eventHorizon)
     {

@@ -36,6 +36,7 @@ public partial class OverlayWindow : Window
     private HwndSource? _source;
     private bool _dragging;
     private bool _menuOpen;
+    private int _holdMotion;
     private Point _dragStartScreen;
     private double _originLeft;
     private double _originTop;
@@ -139,8 +140,17 @@ public partial class OverlayWindow : Window
         _lens.Parameters.CenterX = ActualWidth / 2;
         _lens.Parameters.CenterY = ActualHeight / 2;
         _lens.Parameters.EventHorizonRadius = _geometry.EventHorizonRadius;
-        _lens.Parameters.WarpRadius = Math.Min(ActualWidth, ActualHeight) / 2;
-        _lens.Render(new LensRenderContext((int)ActualWidth, (int)ActualHeight, _clock.Elapsed));
+        _lens.Parameters.WarpRadius = _geometry.WarpRadius;
+        var suppressCloak = _dragging
+            || _menuOpen
+            || _holdMotion > 0
+            || _cleanup is { IsVisible: true }
+            || LayeredWindowNative.IsAnyMouseButtonDown();
+        _lens.Render(new LensRenderContext(
+            (int)ActualWidth,
+            (int)ActualHeight,
+            _clock.Elapsed,
+            allowBackgroundCapture: !suppressCloak));
     }
 
     private void OnMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
@@ -166,6 +176,7 @@ public partial class OverlayWindow : Window
         }
 
         var now = PointToScreen(e.GetPosition(this));
+        // PointToScreen 是物理像素，Left/Top 是 DIP。150% 下不除掉缩放，窗口会比鼠标跑得快。
         var dpi = VisualTreeHelper.GetDpi(this);
         var moved = OverlayDpi.ApplyDragDelta(
             _originLeft,
@@ -194,6 +205,11 @@ public partial class OverlayWindow : Window
 
     private void OnRightClick(object sender, MouseButtonEventArgs e)
     {
+        if (!Inside(e.GetPosition(this)))
+        {
+            return;
+        }
+
         var menu = new ContextMenu
         {
             Background = new SolidColorBrush(Color.FromRgb(20, 14, 10)),
@@ -232,11 +248,25 @@ public partial class OverlayWindow : Window
         }
 
         var position = e.GetPosition(this);
-        var cue = new SuctionCue(files[0], position.X, position.Y, ActualWidth / 2, ActualHeight / 2);
-        var result = _absorb.Absorb(new AbsorbRequest(files, cue));
-        if (!result.Cancelled && result.Outcome is { Sent: false } outcome)
+        if (!Inside(position))
         {
-            MessageBox.Show(this, outcome.Message, "桌面黑洞", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var cue = new SuctionCue(files[0], position.X, position.Y, ActualWidth / 2, ActualHeight / 2);
+        // 吸入动画和确认框都跑在嵌套消息循环里，这段时间停住漂移，也不要藏窗。
+        _holdMotion++;
+        try
+        {
+            var result = _absorb.Absorb(new AbsorbRequest(files, cue));
+            if (!result.Cancelled && result.Outcome is { Sent: false } outcome)
+            {
+                MessageBox.Show(this, outcome.Message, "桌面黑洞", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+        finally
+        {
+            _holdMotion--;
         }
     }
 
@@ -270,7 +300,7 @@ public partial class OverlayWindow : Window
         var now = _clock.Elapsed;
         var elapsed = now - _lastDriftTime;
         _lastDriftTime = now;
-        var paused = _dragging || _menuOpen || _cleanup is { IsVisible: true };
+        var paused = _dragging || _menuOpen || _holdMotion > 0 || _cleanup is { IsVisible: true };
         if (paused)
         {
             return;

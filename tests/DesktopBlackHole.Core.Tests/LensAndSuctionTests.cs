@@ -82,24 +82,37 @@ public class LensUvWarpTests
     {
         var dip = new LensParameters
         {
-            CenterX = 180,
-            CenterY = 180,
-            EventHorizonRadius = 54,
-            WarpRadius = 180,
+            CenterX = 70,
+            CenterY = 70,
+            EventHorizonRadius = 24,
+            WarpRadius = 70,
             Strength = 1,
         };
 
-        LensUvWarp.ToShaderParameters(dip, 540, 540, out var wrongU, out var wrongV, out var wrongHorizon, out _, out _, out _);
+        LensUvWarp.ToShaderParameters(dip, 210, 210, out var wrongU, out var wrongV, out var wrongHorizon, out _, out _, out _);
         Assert.Equal(1f / 3f, wrongU, 5);
         Assert.Equal(1f / 3f, wrongV, 5);
-        Assert.Equal(0.1f, wrongHorizon, 5);
 
-        var physical = LensUvWarp.ScaleToPhysicalPixels(dip, 360, 360, 540, 540);
-        LensUvWarp.ToShaderParameters(physical, 540, 540, out var cu, out var cv, out var horizon, out var warp, out _, out _);
+        var physical = LensUvWarp.ScaleToPhysicalPixels(dip, 140, 140, 210, 210);
+        LensUvWarp.ToShaderParameters(physical, 210, 210, out var cu, out var cv, out var horizon, out var warp, out _, out _);
         Assert.Equal(0.5f, cu, 5);
         Assert.Equal(0.5f, cv, 5);
-        Assert.Equal(0.15f, horizon, 5);
+        Assert.Equal(24f / 140f, horizon, 5);
         Assert.Equal(0.5f, warp, 5);
+        Assert.True(wrongHorizon < horizon);
+    }
+
+    [Fact]
+    public void LensEdgeFadesBeforeTheWindowBoundary()
+    {
+        Assert.Equal(1f, LensUvWarp.EdgeFade(0f, 1f));
+        Assert.Equal(1f, LensUvWarp.EdgeFade(LensUvWarp.EdgeFadeStart, 1f));
+        Assert.Equal(0f, LensUvWarp.EdgeFade(1f, 1f));
+        Assert.Equal(0f, LensUvWarp.EdgeFade(1.2f, 1f));
+        var mid = LensUvWarp.EdgeFade((LensUvWarp.EdgeFadeStart + 1f) / 2f, 1f);
+        Assert.InRange(mid, 0.2f, 0.8f);
+        Assert.True(LensUvWarp.EdgeFadeStart < 0.85f);
+        Assert.True(LensUvWarp.EdgeFade(0.9f, 1f) < 1f);
     }
 
     [Theory]

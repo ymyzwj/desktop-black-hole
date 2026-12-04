@@ -3,12 +3,12 @@ using DesktopBlackHole.Core.Assets;
 namespace DesktopBlackHole.App;
 
 /// <summary>
-/// 把 <c>disk-loop.mp4</c> 播成吸积盘。每次只解当前帧，缩到 720 并抵消推近，片尾溶回开头。
+/// 把 <c>disk-loop.mp4</c> 播成吸积盘。每次只解当前帧，缩到 256 并抵消推近，片尾溶回开头。
 /// 解不开时调用方继续用静帧。输出仍是绿幕，由透镜里现有的抠像处理。
 /// </summary>
 internal sealed class AccretionDiskLoopPlayer : IDisposable
 {
-    public const int OutputSize = 720;
+    public const int OutputSize = 256;
 
     private readonly H264DiskReader _reader;
     private readonly byte[] _current;
