@@ -62,10 +62,22 @@ public partial class OverlayWindow : Window
         Closed += (_, _) => _frame.Stop();
     }
 
+    /// <summary>把透镜和吸入动画接到画面层，并藏起占位椭圆。命中测试仍只认事件视界。</summary>
+    public void BindPresentation(SceneGravitationalLens lens, WpfSuctionPlaybackHost suction)
+    {
+        ArgumentNullException.ThrowIfNull(lens);
+        ArgumentNullException.ThrowIfNull(suction);
+        lens.Attach(LensHost, this);
+        suction.Attach(SuctionHost);
+        PlaceholderDisk.Visibility = Visibility.Collapsed;
+        PlaceholderHorizon.Visibility = Visibility.Collapsed;
+    }
+
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
         _hwnd = new WindowInteropHelper(this).Handle;
         LayeredWindowNative.ApplyOverlayStyles(_hwnd);
+        DesktopScreenCapture.TryExcludeFromCapture(_hwnd);
         _source = HwndSource.FromHwnd(_hwnd);
         _source?.AddHook(HitTestHook);
         _frame.Start();

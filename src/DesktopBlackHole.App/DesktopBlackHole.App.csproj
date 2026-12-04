@@ -20,4 +20,8 @@
     <Content Include="..\..\assets\**\*" CopyToOutputDirectory="PreserveNewest" Link="assets\%(RecursiveDir)%(Filename)%(Extension)" />
     <Content Include="..\DesktopBlackHole.Shaders\GravitationalLens.hlsl" CopyToOutputDirectory="PreserveNewest" Link="shaders\GravitationalLens.hlsl" />
   </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.6.2" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.6.2" />
+  </ItemGroup>
 </Project>
