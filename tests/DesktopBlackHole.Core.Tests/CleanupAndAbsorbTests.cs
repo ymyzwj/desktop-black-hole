@@ -1,6 +1,7 @@
 using DesktopBlackHole.Core.Absorb;
 using DesktopBlackHole.Core.Assets;
 using DesktopBlackHole.Core.Cleanup;
+using DesktopBlackHole.Core.Lens;
 using DesktopBlackHole.Core.Overlay;
 using DesktopBlackHole.Core.Recycle;
 using DesktopBlackHole.Core.Safety;
@@ -413,6 +414,30 @@ public class OverlayAndAssetTests
         Assert.True(OverlayHitTest.IsInsideEventHorizon(3, 4, 0, 0, 5));
         Assert.True(OverlayHitTest.IsInsideEventHorizon(0, 5, 0, 0, 5));
         Assert.False(OverlayHitTest.IsInsideEventHorizon(0, 5.1, 0, 0, 5));
+    }
+
+    [Fact]
+    public void InteractiveRadiusCoversTheVisibleDisk()
+    {
+        var geometry = BlackHoleGeometry.Default;
+        var center = geometry.Center;
+        var disk = geometry.InteractiveRadius;
+        Assert.True(OverlayHitTest.IsInsideEventHorizon(center + disk, center, center, center, disk));
+        Assert.False(OverlayHitTest.IsInsideEventHorizon(center + disk + 1, center, center, center, disk));
+        Assert.False(OverlayHitTest.IsInsideEventHorizon(center + disk, center, center, center, geometry.EventHorizonRadius));
+    }
+
+    [Fact]
+    public void DiskUvIsUnchangedAtTimeZeroAndRotatesAQuarterTurn()
+    {
+        var still = LensUvWarp.RotateDiskUv(1f, 0.5f, 0f);
+        Assert.Equal(1f, still.U, 5);
+        Assert.Equal(0.5f, still.V, 5);
+
+        var quarter = (float)(Math.PI / 2 / LensUvWarp.DiskSpinRadiansPerSecond);
+        var spun = LensUvWarp.RotateDiskUv(1f, 0.5f, quarter);
+        Assert.Equal(0.5f, spun.U, 4);
+        Assert.Equal(1f, spun.V, 4);
     }
 
     [Fact]

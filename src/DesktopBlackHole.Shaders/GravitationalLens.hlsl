@@ -119,7 +119,13 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     if (hasAccretion > 0.5)
     {
         float2 diskUv = 0.5 + delta / max(warpRadius, 1e-5) * 0.5;
-        float4 disk = accretion.Sample(accretionSampler, saturate(diskUv));
+        // 与 LensUvWarp.DiskSpinRadiansPerSecond 保持一致，让静帧和循环视频都会转。
+        float spin = time * 0.7;
+        float ca = cos(spin);
+        float sa = sin(spin);
+        float2 p = diskUv - 0.5;
+        diskUv = saturate(0.5 + float2(p.x * ca - p.y * sa, p.x * sa + p.y * ca));
+        float4 disk = accretion.Sample(accretionSampler, diskUv);
         disk.a = KeyGreenAlpha(disk);
         disk.rgb = DespillGreen(disk.rgb);
         color.rgb = lerp(color.rgb, disk.rgb, disk.a);

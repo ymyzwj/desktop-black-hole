@@ -65,7 +65,8 @@ internal static class SoftwareLensRenderer
                 {
                     var diskU = 0.5f + dx / MathF.Max(warpRadius, 1e-5f) * 0.5f;
                     var diskV = 0.5f + dy / MathF.Max(warpRadius, 1e-5f) * 0.5f;
-                    SampleBilinear(accretion!, accretionWidth, accretionHeight, accretionStride, diskU, diskV, out var db, out var dg, out var dr, out var da);
+                    var spun = LensUvWarp.RotateDiskUv(diskU, diskV, time);
+                    SampleBilinear(accretion!, accretionWidth, accretionHeight, accretionStride, spun.U, spun.V, out var db, out var dg, out var dr, out var da);
                     da = LensUvWarp.KeyGreenAlpha(dr, dg, db, da);
                     LensUvWarp.DespillGreen(ref dr, ref dg, ref db);
                     red = Lerp(red, dr, da);

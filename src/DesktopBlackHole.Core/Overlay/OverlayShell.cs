@@ -1,11 +1,14 @@
 namespace DesktopBlackHole.Core.Overlay;
 
-/// <summary>叠加层尺寸。事件视界是接收拖拽和投放的圆，外面的区域留给透镜画面并穿透点击。</summary>
+/// <summary>叠加层尺寸。事件视界是黑洞本体；可点范围覆盖可见吸积盘，再外面的区域留给透镜并穿透点击。</summary>
 public sealed record BlackHoleGeometry(double OverlaySize, double EventHorizonRadius)
 {
-    public static BlackHoleGeometry Default { get; } = new(360, 54);
+    public static BlackHoleGeometry Default { get; } = new(140, 24);
 
     public double Center => OverlaySize / 2;
+
+    /// <summary>可点、可拖、可右键的半径，覆盖可见吸积盘，略小于弯曲半径以免挡住盘外桌面。</summary>
+    public double InteractiveRadius => OverlaySize * 0.44;
 }
 
 public static class OverlayHitTest

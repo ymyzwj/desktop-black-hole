@@ -15,7 +15,23 @@ public static class LensUvWarp
     /// <summary>弯曲在最外沿平滑收回，避免和未扭曲桌面之间出现硬边。</summary>
     public const float WarpFalloffStart = 0.85f;
 
+    /// <summary>吸积盘自转角速度，与着色器里 <c>time * 0.7</c> 保持一致。</summary>
+    public const float DiskSpinRadiansPerSecond = 0.7f;
+
+
     public readonly record struct Uv(float U, float V);
+
+
+    /// <summary>绕贴图中心旋转吸积盘紫外坐标。时间为 0 时保持原样。</summary>
+    public static Uv RotateDiskUv(float u, float v, float time)
+    {
+        var angle = time * DiskSpinRadiansPerSecond;
+        var cos = MathF.Cos(angle);
+        var sin = MathF.Sin(angle);
+        var x = u - 0.5f;
+        var y = v - 0.5f;
+        return new Uv(0.5f + x * cos - y * sin, 0.5f + x * sin + y * cos);
+    }
 
     public static void ToShaderParameters(
         LensParameters parameters,

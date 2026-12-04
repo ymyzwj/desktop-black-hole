@@ -14,7 +14,7 @@ using DesktopBlackHole.Windows;
 namespace DesktopBlackHole.App;
 
 /// <summary>
-/// 透明置顶叠加层。事件视界外返回 HTTRANSPARENT，点击落到桌面；圆内可以拖动和接收文件。
+/// 透明置顶叠加层。可见吸积盘外返回 HTTRANSPARENT，点击落到桌面；盘内可以拖动、右键和接收文件。
 /// </summary>
 public partial class OverlayWindow : Window
 {
@@ -54,6 +54,8 @@ public partial class OverlayWindow : Window
         InitializeComponent();
         Width = geometry.OverlaySize;
         Height = geometry.OverlaySize;
+        InteractiveHit.Width = geometry.InteractiveRadius * 2;
+        InteractiveHit.Height = geometry.InteractiveRadius * 2;
 
         var area = SystemParameters.WorkArea;
         Left = area.Left + (area.Width - Width) / 2;
@@ -65,7 +67,7 @@ public partial class OverlayWindow : Window
         Closed += (_, _) => _frame.Stop();
     }
 
-    /// <summary>把透镜和吸入动画接到画面层，并藏起占位椭圆。命中测试仍只认事件视界。</summary>
+    /// <summary>把透镜和吸入动画接到画面层，并藏起占位椭圆。命中测试认可见吸积盘。</summary>
     public void BindPresentation(SceneGravitationalLens lens, WpfSuctionPlaybackHost suction)
     {
         ArgumentNullException.ThrowIfNull(lens);
@@ -106,7 +108,7 @@ public partial class OverlayWindow : Window
             local.Y,
             ActualWidth / 2,
             ActualHeight / 2,
-            _geometry.EventHorizonRadius);
+            _geometry.InteractiveRadius);
         // 子元素都关了命中，透明背景默认也会再返回 HTTRANSPARENT。
         // 圆内必须明确返回 HTCLIENT，鼠标消息才会进窗口。
         if (!_clickThrough.Update(inside, _dragging, _menuOpen))
@@ -250,7 +252,7 @@ public partial class OverlayWindow : Window
             position.Y,
             ActualWidth / 2,
             ActualHeight / 2,
-            _geometry.EventHorizonRadius);
+            _geometry.InteractiveRadius);
     }
 
     private void ApplyDrift()
@@ -275,7 +277,7 @@ public partial class OverlayWindow : Window
             Top,
             ActualWidth,
             ActualHeight,
-            _geometry.EventHorizonRadius,
+            _geometry.InteractiveRadius,
             new OverlayDrift.Bounds(area.Left, area.Top, area.Right, area.Bottom),
             elapsed,
             paused: false);
