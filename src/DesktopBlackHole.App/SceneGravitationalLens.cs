@@ -31,6 +31,9 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
     private int _pixelHeight;
     private int _stride;
     private bool _assetsLoaded;
+    private readonly List<LoopFrame> _loopFrames = [];
+    private double _loopFps = AccretionDiskLocator.DefaultFramesPerSecond;
+    private int _loopIndex = -1;
 
     public SceneGravitationalLens(string? contentRoot = null)
     {
@@ -67,6 +70,7 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
         }
 
         EnsureAssets();
+        ApplyLoopFrame(context.Elapsed);
         var pixelSize = PixelSize(_window, context.ViewportWidth, context.ViewportHeight);
         EnsureBitmap(pixelSize.Width, pixelSize.Height, pixelSize.DpiX, pixelSize.DpiY);
         if (_bitmap is null || _pixels is null)
@@ -207,6 +211,37 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
                 }
             }
         }
+
+        var disk = AccretionDiskLocator.Find(_contentRoot);
+        _loopFps = disk.FramesPerSecond;
+        foreach (var path in disk.LoopFramePaths)
+        {
+            if (TryLoadBgra(path, out var pixels, out var width, out var height, out var stride))
+            {
+                _loopFrames.Add(new LoopFrame(pixels, width, height, stride));
+            }
+        }
+    }
+
+    private void ApplyLoopFrame(TimeSpan elapsed)
+    {
+        if (_loopFrames.Count == 0)
+        {
+            return;
+        }
+
+        var index = LoopingFrameIndex.At(elapsed, _loopFrames.Count, _loopFps);
+        if (index == _loopIndex)
+        {
+            return;
+        }
+
+        _loopIndex = index;
+        var frame = _loopFrames[index];
+        _accretion = frame.Pixels;
+        _accretionWidth = frame.Width;
+        _accretionHeight = frame.Height;
+        _accretionStride = frame.Stride;
     }
 
     private static bool TryLoadBgra(string path, out byte[] pixels, out int width, out int height, out int stride)
@@ -249,4 +284,6 @@ public sealed class SceneGravitationalLens : IGravitationalLens, IDisposable
         var height = Math.Max(1, (int)Math.Round(viewportHeight * dpi.DpiScaleY));
         return (width, height, 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY);
     }
+
+    private readonly record struct LoopFrame(byte[] Pixels, int Width, int Height, int Stride);
 }
