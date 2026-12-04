@@ -3,7 +3,8 @@ using System.Runtime.InteropServices;
 namespace DesktopBlackHole.Windows;
 
 /// <summary>
-/// 截取叠加层背后的桌面（壁纸和附近图标）。叠加层本身应先排除出捕获，避免把透镜画面再吃进去。
+/// 截取叠加层背后的桌面（壁纸和附近图标）。不要对叠加层设置 <c>WDA_EXCLUDEFROMCAPTURE</c>，
+/// 否则 BitBlt 会把这块打成黑；背后画面由 <see cref="TryCaptureBehindWindow"/> 暂时藏窗截取。
 /// </summary>
 public static class DesktopScreenCapture
 {
@@ -11,29 +12,7 @@ public static class DesktopScreenCapture
     private const uint CaptureBlt = 0x40000000;
     private const uint SourceCopyWithLayers = SourceCopy | CaptureBlt;
     private const uint BiRgb = 0;
-    private const uint WdaExcludeFromCapture = 0x00000011;
     private const int DwmwaCloak = 13;
-
-    public static bool TryExcludeFromCapture(IntPtr hwnd)
-    {
-        if (hwnd == IntPtr.Zero)
-        {
-            return false;
-        }
-
-        try
-        {
-            return SetWindowDisplayAffinity(hwnd, WdaExcludeFromCapture);
-        }
-        catch (DllNotFoundException)
-        {
-            return false;
-        }
-        catch (EntryPointNotFoundException)
-        {
-            return false;
-        }
-    }
 
     /// <summary>
     /// 返回窗口在屏幕上的物理像素矩形，供 GDI 截屏使用。不要用 WPF 的 DIP 坐标去 BitBlt。
@@ -245,9 +224,6 @@ public static class DesktopScreenCapture
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmFlush();
-
-    [DllImport("user32.dll")]
-    private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetDC(IntPtr hwnd);

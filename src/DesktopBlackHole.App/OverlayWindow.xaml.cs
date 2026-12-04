@@ -79,7 +79,8 @@ public partial class OverlayWindow : Window
     {
         _hwnd = new WindowInteropHelper(this).Handle;
         LayeredWindowNative.ApplyOverlayStyles(_hwnd);
-        DesktopScreenCapture.TryExcludeFromCapture(_hwnd);
+        // 不要设置 WDA_EXCLUDEFROMCAPTURE：BitBlt 会把这块打成黑，藏窗失败时透镜会变成黑块。
+        // 背后桌面由 TryCaptureBehindWindow 暂时藏起窗口再截。
         _source = HwndSource.FromHwnd(_hwnd);
         _source?.AddHook(HitTestHook);
         _frame.Start();
