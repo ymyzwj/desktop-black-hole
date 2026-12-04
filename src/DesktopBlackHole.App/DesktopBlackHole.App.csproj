@@ -17,7 +17,7 @@
     <ProjectReference Include="..\DesktopBlackHole.Windows\DesktopBlackHole.Windows.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\..\assets\**\*" CopyToOutputDirectory="PreserveNewest" Link="assets\%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="..\..\assets\**\*" Exclude="..\..\assets\warp-reference\**\*;..\..\assets\**\.gitkeep;..\..\assets\README.md" CopyToOutputDirectory="PreserveNewest" Link="assets\%(RecursiveDir)%(Filename)%(Extension)" />
     <Content Include="..\DesktopBlackHole.Shaders\GravitationalLens.hlsl" CopyToOutputDirectory="PreserveNewest" Link="shaders\GravitationalLens.hlsl" />
   </ItemGroup>
   <ItemGroup>

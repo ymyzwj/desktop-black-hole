@@ -1,50 +1,33 @@
 namespace DesktopBlackHole.Core.Lens;
 
 /// <summary>
-/// 与 <c>GravitationalLens.hlsl</c> 中 <c>DistortUv</c> 相同的紫外弯曲公式。
-/// 半径按视口高度归一化，并用 aspect（宽/高）保持事件视界为圆。
+/// 与 <c>GravitationalLens.hlsl</c> 中 <c>DistortUv</c> 相同的爱因斯坦/史瓦西引力透镜弯曲公式。
+/// 结合弱场 1/r 爱因斯坦偏折与近视界对数强场压缩，半径按视口高度归一化，并用 aspect 保持圆形。
 /// </summary>
 public static class LensUvWarp
 {
-    /// <summary>与着色器中的视界项一致，避免近处发散。</summary>
+    /// <summary>弱场爱因斯坦 1/r 偏折强度系数。</summary>
+    public const float EinsteinScale = 0.85f;
+
+    /// <summary>近光子球史瓦西强场对数压缩系数。</summary>
+    public const float StrongFieldScale = 0.28f;
+
+    /// <summary>近视界对数项软化偏置，避免 r → eventHorizon 发散。</summary>
+    public const float StrongFieldSoftening = 0.16f;
+
+    /// <summary>最大径向拉扯比例上限，防止光线穿过奇点反转撕裂。</summary>
+    public const float MaxPullRatio = 0.92f;
+
+    /// <summary>兼容旧常量引用。</summary>
     public const float HorizonSoftening = 0.18f;
 
-    /// <summary>默认强度下朝中心的取样拉力。</summary>
+    /// <summary>兼容旧常量引用。</summary>
     public const float PullScale = 0.9f;
 
-    /// <summary>弯曲在最外沿平滑收回，避免和未扭曲桌面之间出现硬边。</summary>
+    /// <summary>兼容旧常量引用。</summary>
     public const float WarpFalloffStart = 0.85f;
 
-    /// <summary>
-    /// 透镜不透明度从弯曲半径的这里开始淡出，到弯曲半径处完全透明。
-    /// 与 <c>GravitationalLens.hlsl</c> 里的 <c>EdgeFadeStart</c> 保持一致。
-    /// 必须明显早于 1，否则淡出贴在窗口矩形上会被切成硬边。
-    /// </summary>
-    public const float EdgeFadeStart = 0.62f;
-
     public readonly record struct Uv(float U, float V);
-
-    /// <summary>弯曲区域外沿的透明度。1 为不透明，0 为完全让出桌面。</summary>
-    public static float EdgeFade(float radius, float warpRadius)
-    {
-        if (warpRadius <= 0f || float.IsNaN(warpRadius) || float.IsInfinity(warpRadius) || float.IsNaN(radius))
-        {
-            return 0f;
-        }
-
-        if (radius >= warpRadius)
-        {
-            return 0f;
-        }
-
-        var start = warpRadius * EdgeFadeStart;
-        if (radius <= start)
-        {
-            return 1f;
-        }
-
-        return 1f - Smoothstep(start, warpRadius, radius);
-    }
 
     public static void ToShaderParameters(
         LensParameters parameters,
@@ -67,31 +50,6 @@ public static class LensUvWarp
         warpRadius = (float)(parameters.WarpRadius / height);
         strength = (float)parameters.Strength;
     }
-
-    /// <summary>
-    /// 把 DIP 里的透镜参数换算成物理像素。着色器按渲染目标的物理尺寸归一化，
-    /// 如果直接拿 DIP 去除以物理宽高，150% 缩放下中心会跑到 (1/3, 1/3)，半径也会缩小。
-    /// </summary>
-    public static LensParameters ScaleToPhysicalPixels(
-        LensParameters parameters,
-        int dipWidth,
-        int dipHeight,
-        int physicalWidth,
-        int physicalHeight)
-    {
-        ArgumentNullException.ThrowIfNull(parameters);
-        var scaleX = physicalWidth / (double)Math.Max(dipWidth, 1);
-        var scaleY = physicalHeight / (double)Math.Max(dipHeight, 1);
-        return new LensParameters
-        {
-            CenterX = parameters.CenterX * scaleX,
-            CenterY = parameters.CenterY * scaleY,
-            EventHorizonRadius = parameters.EventHorizonRadius * scaleY,
-            WarpRadius = parameters.WarpRadius * scaleY,
-            Strength = parameters.Strength,
-        };
-    }
-
 
     public static float Radius(float u, float v, float centerU, float centerV, float aspect)
     {
@@ -132,9 +90,17 @@ public static class LensUvWarp
         var dirX = dx * invR;
         var dirY = dy * invR;
         var horizon = MathF.Max(eventHorizon, 1e-5f);
-        var warp = strength * (horizon * horizon) / (r * r + horizon * horizon * HorizonSoftening);
-        warp *= 1f - Smoothstep(warpRadius * WarpFalloffStart, warpRadius, r);
-        var pull = warp * horizon * PullScale;
+        var span = MathF.Max(warpRadius - horizon, 1e-5f);
+        var normalizedDist = Math.Clamp((r - horizon) / span, 0f, 1f);
+        var envelope = 1f - Smoothstep(0f, 1f, normalizedDist);
+
+        // 爱因斯坦 1/r 弱场偏折 + 史瓦西近视界对数强场压缩，外沿平滑衰减至 0。
+        var einstein = (horizon * horizon) / MathF.Max(r, horizon);
+        var nearHorizon = MathF.Max(0f, r - horizon) / horizon;
+        var strongField = horizon * StrongFieldScale * MathF.Log(1f + 1f / (nearHorizon + StrongFieldSoftening));
+        var rawPull = strength * (einstein * EinsteinScale + strongField) * envelope;
+        var pull = MathF.Min(rawPull, r * MaxPullRatio);
+
         var bentX = dx - dirX * pull;
         var bentY = dy - dirY * pull;
         return new Uv(centerU + SafeDivide(bentX, aspect), centerV + bentY);

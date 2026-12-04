@@ -3,12 +3,12 @@ using DesktopBlackHole.Core.Assets;
 namespace DesktopBlackHole.App;
 
 /// <summary>
-/// 把 <c>disk-loop.mp4</c> 播成吸积盘。每次只解当前帧，缩到 256 并抵消推近，片尾溶回开头。
+/// 把 <c>disk-loop.mp4</c> 播成吸积盘。每次只解当前帧，缩到 720 并抵消推近，片尾溶回开头。
 /// 解不开时调用方继续用静帧。输出仍是绿幕，由透镜里现有的抠像处理。
 /// </summary>
 internal sealed class AccretionDiskLoopPlayer : IDisposable
 {
-    public const int OutputSize = 256;
+    public const int OutputSize = 720;
 
     private readonly H264DiskReader _reader;
     private readonly byte[] _current;
@@ -16,6 +16,7 @@ internal sealed class AccretionDiskLoopPlayer : IDisposable
     private readonly byte[] _blended;
     private byte[] _shown;
     private int _readyIndex = -1;
+    private float _lastBlend = -1f;
     private bool _hasFrame;
     private bool _hasStart;
     private bool _broken;
@@ -64,8 +65,9 @@ internal sealed class AccretionDiskLoopPlayer : IDisposable
         }
     }
 
-    public bool TryPresent(TimeSpan elapsed)
+    public bool TryPresent(TimeSpan elapsed, out bool changed)
     {
+        changed = false;
         if (_broken)
         {
             return _hasFrame;
@@ -73,7 +75,7 @@ internal sealed class AccretionDiskLoopPlayer : IDisposable
 
         try
         {
-            return Present(elapsed);
+            return Present(elapsed, out changed);
         }
         catch (Exception)
         {
@@ -103,9 +105,11 @@ internal sealed class AccretionDiskLoopPlayer : IDisposable
         return true;
     }
 
-    private bool Present(TimeSpan elapsed)
+    private bool Present(TimeSpan elapsed, out bool changed)
     {
+        changed = false;
         var pose = DiskLoopPlayback.At(elapsed, _reader.FrameCount, _reader.FramesPerSecond);
+        var frameUpdated = false;
         if (pose.FrameIndex != _readyIndex)
         {
             if (_reader.TryAdvanceTo(pose.FrameIndex))
@@ -113,6 +117,7 @@ internal sealed class AccretionDiskLoopPlayer : IDisposable
                 NormalizeInto(_current, pose.FrameIndex);
                 _readyIndex = pose.FrameIndex;
                 _hasFrame = true;
+                frameUpdated = true;
                 if (pose.FrameIndex == 0)
                 {
                     Buffer.BlockCopy(_current, 0, _start, 0, _current.Length);
@@ -125,14 +130,22 @@ internal sealed class AccretionDiskLoopPlayer : IDisposable
             }
         }
 
-        if (pose.BlendToStart > 0.0001f && _hasStart)
+        var blend = pose.BlendToStart > 0.0001f && _hasStart ? pose.BlendToStart : 0f;
+        var blendChanged = MathF.Abs(blend - _lastBlend) > 0.0005f;
+        if (frameUpdated || blendChanged)
         {
-            AccretionDiskCompositor.Lerp(_current, _start, pose.BlendToStart, _blended);
-            _shown = _blended;
-        }
-        else
-        {
-            _shown = _current;
+            if (blend > 0f)
+            {
+                AccretionDiskCompositor.Lerp(_current, _start, blend, _blended);
+                _shown = _blended;
+            }
+            else
+            {
+                _shown = _current;
+            }
+
+            _lastBlend = blend;
+            changed = true;
         }
 
         return _hasFrame;

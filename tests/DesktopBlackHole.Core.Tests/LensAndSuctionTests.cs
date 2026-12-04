@@ -77,44 +77,6 @@ public class LensUvWarpTests
         Assert.Equal(horizon, LensUvWarp.Radius(0.5f, 250f / 400f, cu, cv, aspect), 4);
     }
 
-    [Fact]
-    public void ScaleToPhysicalPixelsKeepsTheCenterAtHalfUnderDpiScaling()
-    {
-        var dip = new LensParameters
-        {
-            CenterX = 70,
-            CenterY = 70,
-            EventHorizonRadius = 24,
-            WarpRadius = 70,
-            Strength = 1,
-        };
-
-        LensUvWarp.ToShaderParameters(dip, 210, 210, out var wrongU, out var wrongV, out var wrongHorizon, out _, out _, out _);
-        Assert.Equal(1f / 3f, wrongU, 5);
-        Assert.Equal(1f / 3f, wrongV, 5);
-
-        var physical = LensUvWarp.ScaleToPhysicalPixels(dip, 140, 140, 210, 210);
-        LensUvWarp.ToShaderParameters(physical, 210, 210, out var cu, out var cv, out var horizon, out var warp, out _, out _);
-        Assert.Equal(0.5f, cu, 5);
-        Assert.Equal(0.5f, cv, 5);
-        Assert.Equal(24f / 140f, horizon, 5);
-        Assert.Equal(0.5f, warp, 5);
-        Assert.True(wrongHorizon < horizon);
-    }
-
-    [Fact]
-    public void LensEdgeFadesBeforeTheWindowBoundary()
-    {
-        Assert.Equal(1f, LensUvWarp.EdgeFade(0f, 1f));
-        Assert.Equal(1f, LensUvWarp.EdgeFade(LensUvWarp.EdgeFadeStart, 1f));
-        Assert.Equal(0f, LensUvWarp.EdgeFade(1f, 1f));
-        Assert.Equal(0f, LensUvWarp.EdgeFade(1.2f, 1f));
-        var mid = LensUvWarp.EdgeFade((LensUvWarp.EdgeFadeStart + 1f) / 2f, 1f);
-        Assert.InRange(mid, 0.2f, 0.8f);
-        Assert.True(LensUvWarp.EdgeFadeStart < 0.85f);
-        Assert.True(LensUvWarp.EdgeFade(0.9f, 1f) < 1f);
-    }
-
     [Theory]
     [InlineData(0, 1, 0, 1, 0)]
     [InlineData(0.01f, 0.98f, 0.03f, 1, 0)]

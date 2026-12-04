@@ -30,16 +30,24 @@ public partial class App : Application
         var classifier = new PathSafetyClassifier();
         var gateway = new RecycleBinGateway(classifier);
         var sink = new ShellRecycleBin();
+        var catalog = new PhysicalFileCatalog();
         var session = new QuantumCleanupSession(
             layout,
-            [new UserTempScanner(new PhysicalFileCatalog(), classifier)],
+            [
+                new UserTempScanner(catalog, classifier),
+                new BrowserAndAppCacheScanner(catalog, classifier),
+                new DownloadsInstallerScanner(catalog, classifier),
+                new LargeFileScanner(catalog, classifier),
+            ],
             gateway,
             classifier);
+        var assistant = new HttpLlmCleanupAssistant();
         var panel = new CleanupPanelModel(
             new WindowsDriveQuery(layout),
             session,
             new ScriptedCleanupNarrator(),
-            sink);
+            sink,
+            assistant);
         var suctionHost = new WpfSuctionPlaybackHost();
         var absorb = new AbsorbCoordinator(
             classifier,
@@ -54,7 +62,8 @@ public partial class App : Application
             BlackHoleGeometry.Default,
             lens,
             absorb,
-            panel);
+            panel,
+            assistant);
         window.BindPresentation(lens, suctionHost);
         window.Closed += (_, _) => lens.Dispose();
         MainWindow = window;

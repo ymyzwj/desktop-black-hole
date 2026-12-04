@@ -91,9 +91,9 @@ public sealed class CleanupRow : INotifyPropertyChanged
         }
     }
 
-    public string SizeLabel => Candidate.SizeBytes is long bytes ? FormatSize(bytes) : "大小未知";
+    public string SizeLabel => Candidate.SizeBytes is long bytes ? FormatBytes(bytes) : "大小未知";
 
-    public string Display => RiskLabel + "  " + Category + (Candidate.SizeBytes is long bytes ? "  " + FormatSize(bytes) : string.Empty)
+    public string Display => RiskLabel + "  " + Category + (Candidate.SizeBytes is long bytes ? "  " + FormatBytes(bytes) : string.Empty)
         + "\n" + FullPath;
 
     public bool IsChosen
@@ -118,18 +118,28 @@ public sealed class CleanupRow : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
-    private static string FormatSize(long bytes)
+    public static string FormatBytes(long bytes)
     {
+        if (bytes < 0)
+        {
+            bytes = 0;
+        }
+
         if (bytes < 1024)
         {
             return bytes + " B";
         }
 
-        if (bytes < 1024 * 1024)
+        if (bytes < 1024L * 1024)
         {
             return (bytes / 1024.0).ToString("0.#") + " KB";
         }
 
-        return (bytes / 1024.0 / 1024.0).ToString("0.#") + " MB";
+        if (bytes < 1024L * 1024 * 1024)
+        {
+            return (bytes / 1024.0 / 1024.0).ToString("0.#") + " MB";
+        }
+
+        return (bytes / 1024.0 / 1024.0 / 1024.0).ToString("0.##") + " GB";
     }
 }

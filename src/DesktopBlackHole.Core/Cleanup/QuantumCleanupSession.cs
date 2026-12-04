@@ -64,6 +64,7 @@ public sealed class QuantumCleanupSession
             }
         }
 
+        items.Sort((left, right) => (right.SizeBytes ?? 0).CompareTo(left.SizeBytes ?? 0));
         var isSystemDrive = string.Equals(root, _layout.SystemDriveRoot, StringComparison.OrdinalIgnoreCase);
         _last = new CleanupReviewList(root, isSystemDrive, RequiresExplicitReview: true, items);
         return _last;

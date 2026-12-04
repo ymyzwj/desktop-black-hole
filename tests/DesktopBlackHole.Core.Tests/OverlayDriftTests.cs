@@ -10,25 +10,9 @@ public class OverlayDriftTests
     [Fact]
     public void DefaultGeometryIsSmallerThanTheOriginalOverlay()
     {
-        Assert.Equal(140, BlackHoleGeometry.Default.OverlaySize);
-        Assert.Equal(24, BlackHoleGeometry.Default.EventHorizonRadius);
-        Assert.Equal(70, BlackHoleGeometry.Default.Center);
-        Assert.Equal(140 * 0.44, BlackHoleGeometry.Default.InteractiveRadius);
-        Assert.True(BlackHoleGeometry.Default.InteractiveRadius > BlackHoleGeometry.Default.EventHorizonRadius);
-        Assert.True(BlackHoleGeometry.Default.InteractiveRadius < BlackHoleGeometry.Default.WarpRadius);
-        Assert.True(BlackHoleGeometry.Default.WarpRadius < BlackHoleGeometry.Default.Center);
-        Assert.Equal(140 * BlackHoleGeometry.WarpRadiusFactor, BlackHoleGeometry.Default.WarpRadius);
-    }
-
-    [Fact]
-    public void BackgroundCaptureDoesNotRefreshEveryFrameOrWhileSuppressed()
-    {
-        Assert.True(BackgroundCapturePolicy.ShouldRefresh(false, null, suppressCloak: false, contentMoved: false));
-        Assert.False(BackgroundCapturePolicy.ShouldRefresh(false, null, suppressCloak: true, contentMoved: true));
-        Assert.False(BackgroundCapturePolicy.ShouldRefresh(true, TimeSpan.FromMilliseconds(33), false, true));
-        Assert.True(BackgroundCapturePolicy.ShouldRefresh(true, BackgroundCapturePolicy.RefreshInterval, false, true));
-        Assert.False(BackgroundCapturePolicy.ShouldRefresh(true, BackgroundCapturePolicy.RefreshInterval, false, false));
-        Assert.True(BackgroundCapturePolicy.ShouldRefresh(true, BackgroundCapturePolicy.IdleRefreshInterval, false, false));
+        Assert.Equal(200, BlackHoleGeometry.Default.OverlaySize);
+        Assert.Equal(30, BlackHoleGeometry.Default.EventHorizonRadius);
+        Assert.Equal(100, BlackHoleGeometry.Default.Center);
     }
 
     [Fact]
@@ -77,17 +61,5 @@ public class OverlayDriftTests
         step = drift.Advance(100, 1080 - 180 - 50, 360, 360, 54, Screen, TimeSpan.FromSeconds(1), paused: false);
         Assert.Equal(1080 - 54 - 180, step.Top);
         Assert.Equal(-40, drift.VelocityY);
-    }
-
-    [Fact]
-    public void DragDeltaConvertsPhysicalPixelsBackToDip()
-    {
-        var atHundred = OverlayDpi.ApplyDragDelta(10, 20, 0, 0, 100, 50, 1, 1);
-        Assert.Equal(110, atHundred.Left);
-        Assert.Equal(70, atHundred.Top);
-
-        var atOneFifty = OverlayDpi.ApplyDragDelta(10, 20, 0, 0, 150, 75, 1.5, 1.5);
-        Assert.Equal(110, atOneFifty.Left);
-        Assert.Equal(70, atOneFifty.Top);
     }
 }

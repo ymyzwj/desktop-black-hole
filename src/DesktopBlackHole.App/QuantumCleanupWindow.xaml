@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="量子清理"
-        Width="520"
-        Height="760"
+        Width="560"
+        Height="800"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -24,16 +24,18 @@
     <Grid>
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
         <RowDefinition Height="*"/>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
-        <RowDefinition Height="1.5*"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="1.55*"/>
         <RowDefinition Height="Auto"/>
         <RowDefinition Height="Auto"/>
       </Grid.RowDefinitions>
 
-      <!-- 标题栏：黑洞负责关闭面板，量子清理是当前页。 -->
-      <Grid Grid.Row="0" Margin="0,0,0,12" Background="Transparent" MouseLeftButtonDown="DragWindow">
+      <!-- 标题栏 -->
+      <Grid Grid.Row="0" Margin="0,0,0,10" Background="Transparent" MouseLeftButtonDown="DragWindow">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Ellipse Width="9" Height="9" Fill="{StaticResource AccentBrush}" Margin="0,0,8,0"/>
           <Button Content="黑洞" Style="{StaticResource TabButtonStyle}" Click="OnBlackHoleTab"/>
@@ -43,17 +45,81 @@
             <Border Height="2" Background="{StaticResource AccentBrush}" CornerRadius="1" Margin="0,3,0,0"/>
           </StackPanel>
         </StackPanel>
-        <Button Content="×"
-                Style="{StaticResource CloseButtonStyle}"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                Click="OnClose"
-                ToolTip="关闭"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <Border Background="#FF21160F" BorderBrush="#FF3F2B1D" BorderThickness="1" CornerRadius="10" Padding="8,2" Margin="0,0,6,0" VerticalAlignment="Center">
+            <TextBlock Text="{Binding AssistantModeLabel}" Foreground="{StaticResource MutedBrush}" FontSize="10.5"/>
+          </Border>
+          <Button Content="AI 配置"
+                  Style="{StaticResource ChipButtonStyle}"
+                  Margin="0,0,6,0"
+                  Click="OnToggleAiConfig"/>
+          <Button Content="×"
+                  Style="{StaticResource CloseButtonStyle}"
+                  VerticalAlignment="Center"
+                  Click="OnClose"
+                  ToolTip="关闭"/>
+        </StackPanel>
       </Grid>
+
+      <!-- 可折叠 AI 模型配置抽屉（支持 DeepSeek / OpenAI 兼容接口，不填则默认本地智能模式） -->
+      <Border x:Name="AiConfigDrawer"
+              Grid.Row="1"
+              Visibility="Collapsed"
+              Background="#FF1C130D"
+              BorderBrush="#FF4A3322"
+              BorderThickness="1"
+              CornerRadius="10"
+              Padding="12,10"
+              Margin="0,0,0,10">
+        <StackPanel>
+          <TextBlock Text="连接 DeepSeek / OpenAI 兼容大模型（仅分析建议，绝不越权删文件）"
+                     Foreground="{StaticResource MutedBrush}"
+                     FontSize="11"
+                     Margin="0,0,0,8"/>
+          <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="58"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="接口" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+            <TextBox x:Name="AiUrlBox" Grid.Column="1" Style="{StaticResource DarkInputStyle}" Padding="8,4" FontSize="11.5"/>
+          </Grid>
+          <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="58"/>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="44"/>
+              <ColumnDefinition Width="130"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Key" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center"/>
+            <PasswordBox x:Name="AiKeyBox"
+                         Grid.Column="1"
+                         Background="#FF1E150F"
+                         Foreground="{StaticResource InkBrush}"
+                         CaretBrush="{StaticResource AccentBrush}"
+                         BorderBrush="#FF4A3322"
+                         BorderThickness="1"
+                         Padding="8,4"
+                         FontSize="11.5"/>
+            <TextBlock Grid.Column="2" Text="模型" Foreground="{StaticResource MutedBrush}" FontSize="11.5" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,6,0"/>
+            <TextBox x:Name="AiModelBox" Grid.Column="3" Style="{StaticResource DarkInputStyle}" Padding="8,4" FontSize="11.5"/>
+          </Grid>
+          <DockPanel>
+            <TextBlock x:Name="AiConfigStatus"
+                       Foreground="{StaticResource AccentBrush}"
+                       FontSize="11"
+                       VerticalAlignment="Center"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+              <Button Content="清空切回本地" Style="{StaticResource ChipButtonStyle}" Click="OnClearAiConfig"/>
+              <Button Content="保存配置" Style="{StaticResource AccentButtonStyle}" Padding="10,4" FontSize="11.5" Click="OnSaveAiConfig"/>
+            </StackPanel>
+          </DockPanel>
+        </StackPanel>
+      </Border>
 
       <!-- 对话区 -->
       <ScrollViewer x:Name="ChatScroll"
-                    Grid.Row="1"
+                    Grid.Row="2"
                     VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled"
                     Padding="0,0,4,0">
@@ -63,25 +129,25 @@
               <Grid Margin="0,4">
                 <Border x:Name="Bubble"
                         HorizontalAlignment="Left"
-                        MaxWidth="400"
+                        MaxWidth="440"
                         Background="{StaticResource BubbleBrush}"
                         BorderBrush="{StaticResource HairlineBrush}"
                         BorderThickness="1"
                         CornerRadius="12"
-                        Padding="12,9">
+                        Padding="12,8">
                   <StackPanel>
                     <TextBlock x:Name="Speaker"
                                Text="{Binding SpeakerLabel}"
                                Foreground="{StaticResource AccentBrush}"
                                FontSize="11"
                                FontWeight="SemiBold"
-                               Margin="0,0,0,3"
+                               Margin="0,0,0,2"
                                Visibility="Collapsed"/>
                     <TextBlock x:Name="BodyText"
                                Text="{Binding Text}"
                                Foreground="{StaticResource InkBrush}"
-                               FontSize="14"
-                               LineHeight="22"
+                               FontSize="13.5"
+                               LineHeight="20"
                                TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
@@ -107,14 +173,50 @@
         </ItemsControl>
       </ScrollViewer>
 
-      <!-- 选盘 -->
-      <Grid Grid.Row="2" Margin="0,4,0,10">
+      <!-- 快捷指令 + 对话输入框 -->
+      <StackPanel Grid.Row="3" Margin="0,6,0,10">
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+          <Button Content="扫描系统盘" Style="{StaticResource ChipButtonStyle}" Click="OnQuickPrompt" Tag="帮我扫描系统盘" IsEnabled="{Binding IsNotBusy}"/>
+          <Button Content="分析清单" Style="{StaticResource ChipButtonStyle}" Click="OnQuickPrompt" Tag="帮我分析当前清单哪些可以安全清理" IsEnabled="{Binding IsNotBusy}"/>
+          <Button Content="只看大文件" Style="{StaticResource ChipButtonStyle}" Click="OnQuickPrompt" Tag="只看大文件" IsEnabled="{Binding IsNotBusy}"/>
+          <Button Content="只看缓存" Style="{StaticResource ChipButtonStyle}" Click="OnQuickPrompt" Tag="只看缓存" IsEnabled="{Binding IsNotBusy}"/>
+          <Button Content="显示全部" Style="{StaticResource ChipButtonStyle}" Click="OnQuickPrompt" Tag="显示全部" IsEnabled="{Binding IsNotBusy}"/>
+        </StackPanel>
+        <DockPanel>
+          <Button DockPanel.Dock="Right"
+                  Content="发送"
+                  Style="{StaticResource AccentButtonStyle}"
+                  Padding="14,7"
+                  Margin="8,0,0,0"
+                  Click="OnSendChat"
+                  IsEnabled="{Binding IsNotBusy}"/>
+          <Grid>
+            <TextBox x:Name="ChatInputBox"
+                     Style="{StaticResource DarkInputStyle}"
+                     IsEnabled="{Binding IsNotBusy}"
+                     KeyDown="OnChatInputKeyDown"
+                     TextChanged="OnChatInputChanged"/>
+            <TextBlock x:Name="ChatPlaceholder"
+                       Text="问量子：如「扫 D 盘」「分析哪些能删」「只看大文件」…"
+                       Foreground="#FF7D6553"
+                       FontSize="12"
+                       Margin="12,0,0,0"
+                       VerticalAlignment="Center"
+                       IsHitTestVisible="False"/>
+          </Grid>
+        </DockPanel>
+      </StackPanel>
+
+      <!-- 选盘 + 分类筛选 -->
+      <Grid Grid.Row="4" Margin="0,0,0,8">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto"/>
           <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="128"/>
         </Grid.ColumnDefinitions>
-        <TextBlock Text="磁盘" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"/>
-        <DockPanel Grid.Column="1">
+        <TextBlock Text="磁盘" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <DockPanel Grid.Column="1" Margin="0,0,10,0">
           <Button DockPanel.Dock="Right"
                   Content="扫描"
                   Style="{StaticResource PanelButtonStyle}"
@@ -127,41 +229,78 @@
                     IsEnabled="{Binding IsNotBusy}"
                     SelectionChanged="OnDriveChanged"/>
         </DockPanel>
+        <TextBlock Grid.Column="2" Text="分类" Foreground="{StaticResource MutedBrush}" FontSize="12" VerticalAlignment="Center" Margin="0,0,8,0"/>
+        <ComboBox x:Name="CategoryBox"
+                  Grid.Column="3"
+                  Style="{StaticResource DriveComboBoxStyle}"
+                  ItemsSource="{Binding Categories}"
+                  SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                  IsEnabled="{Binding IsNotBusy}"/>
       </Grid>
 
-      <Grid Grid.Row="3" Margin="0,0,0,6">
-        <TextBlock Text="清理清单" Foreground="{StaticResource InkBrush}" FontSize="13" FontWeight="SemiBold"/>
+      <!-- 清单标题 + 实时体积汇总 -->
+      <Grid Grid.Row="5" Margin="0,0,0,6">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <TextBlock Text="清理清单（按体积从大到小）" Foreground="{StaticResource InkBrush}" FontSize="12.5" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding SelectionSummary}"
+                     Foreground="{StaticResource AccentBrush}"
+                     FontSize="11.5"
+                     Margin="10,0,0,0"
+                     VerticalAlignment="Center"/>
+        </StackPanel>
         <TextBlock Text="{Binding CandidateSummary}"
                    Foreground="{StaticResource MutedBrush}"
-                   FontSize="12"
-                   HorizontalAlignment="Right"/>
+                   FontSize="11.5"
+                   HorizontalAlignment="Right"
+                   VerticalAlignment="Center"/>
       </Grid>
 
-      <Border Grid.Row="4"
+      <!-- 虚拟化候选文件清单 -->
+      <Border Grid.Row="6"
               Background="{StaticResource CardBrush}"
               CornerRadius="12"
               BorderBrush="{StaticResource HairlineBrush}"
               BorderThickness="1"
               Padding="6">
         <Grid>
-          <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding Rows}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate>
-                  <Border Background="{StaticResource CardRowBrush}"
-                          CornerRadius="9"
-                          Margin="2"
-                          Padding="9">
-                    <Grid>
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                      </Grid.ColumnDefinitions>
-                      <CheckBox Style="{StaticResource CleanupCheckBoxStyle}" IsChecked="{Binding IsChosen, Mode=TwoWay}" VerticalAlignment="Top" Margin="0,2,10,0"/>
-                      <StackPanel Grid.Column="1">
-                        <DockPanel>
-                          <Border DockPanel.Dock="Right"
-                                  CornerRadius="4"
+          <ListBox ItemsSource="{Binding VisibleRows}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   HorizontalContentAlignment="Stretch"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   ScrollViewer.CanContentScroll="True"
+                   VirtualizingPanel.IsVirtualizing="True"
+                   VirtualizingPanel.VirtualizationMode="Recycling">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Margin" Value="0"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                      <ContentPresenter/>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border Background="{StaticResource CardRowBrush}"
+                        CornerRadius="9"
+                        Margin="2"
+                        Padding="9">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto"/>
+                      <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <CheckBox Style="{StaticResource CleanupCheckBoxStyle}" IsChecked="{Binding IsChosen, Mode=TwoWay}" VerticalAlignment="Top" Margin="0,2,10,0"/>
+                    <StackPanel Grid.Column="1">
+                      <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                          <Border CornerRadius="4"
                                   Padding="6,1"
                                   Margin="8,0,0,0"
                                   VerticalAlignment="Center">
@@ -177,31 +316,36 @@
                             </Border.Style>
                             <TextBlock Text="{Binding RiskLabel}" FontSize="10" Foreground="{StaticResource InkBrush}"/>
                           </Border>
-                          <TextBlock Text="{Binding FileName}"
-                                     Foreground="{StaticResource InkBrush}"
-                                     FontSize="13"
-                                     FontWeight="SemiBold"
-                                     TextTrimming="CharacterEllipsis"
-                                     VerticalAlignment="Center"/>
-                        </DockPanel>
-                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
-                          <TextBlock Text="{Binding Category}" Foreground="{StaticResource AccentBrush}" FontSize="11"/>
-                          <TextBlock Text="{Binding SizeLabel}" Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="10,0,0,0"/>
+                          <Button Content="定位"
+                                  Style="{StaticResource LocateButtonStyle}"
+                                  Tag="{Binding FullPath}"
+                                  Click="OnLocateFile"
+                                  ToolTip="在资源管理器中定位该文件"/>
                         </StackPanel>
-                        <TextBlock Text="{Binding FullPath}"
-                                   Foreground="{StaticResource MutedBrush}"
-                                   FontSize="10.5"
+                        <TextBlock Text="{Binding FileName}"
+                                   Foreground="{StaticResource InkBrush}"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis"
-                                   Margin="0,2,0,0"
-                                   ToolTip="{Binding FullPath}"/>
+                                   VerticalAlignment="Center"/>
+                      </DockPanel>
+                      <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                        <TextBlock Text="{Binding Category}" Foreground="{StaticResource AccentBrush}" FontSize="11"/>
+                        <TextBlock Text="{Binding SizeLabel}" Foreground="{StaticResource InkBrush}" FontSize="11" FontWeight="SemiBold" Margin="10,0,0,0"/>
                       </StackPanel>
-                    </Grid>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
-          <TextBlock Text="扫描后会在这里列出候选文件；只有勾选并确认的项才会送进回收站。"
+                      <TextBlock Text="{Binding FullPath}"
+                                 Foreground="{StaticResource MutedBrush}"
+                                 FontSize="10.5"
+                                 TextTrimming="CharacterEllipsis"
+                                 Margin="0,2,0,0"
+                                 ToolTip="{Binding FullPath}"/>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Text="扫描后会在这里按体积从大到小列出候选文件；只有勾选并确认的项才会送进回收站。"
                      Visibility="{Binding ShowEmptyHint, Converter={StaticResource BoolVis}}"
                      Foreground="{StaticResource MutedBrush}"
                      FontSize="12"
@@ -213,7 +357,7 @@
         </Grid>
       </Border>
 
-      <StackPanel Grid.Row="5" Margin="0,8,0,0">
+      <StackPanel Grid.Row="7" Margin="0,8,0,0">
         <TextBlock Text="系统盘不预选，也没有「全选」。清单确认后才会送进回收站，回收站里还能还原。"
                    Visibility="{Binding IsSystemDrive, Converter={StaticResource BoolVis}}"
                    Foreground="{StaticResource AccentBrush}"
@@ -223,10 +367,10 @@
                    Foreground="{StaticResource MutedBrush}"
                    FontSize="11"
                    TextWrapping="Wrap"
-                   Margin="0,4,0,0"/>
+                   Margin="0,3,0,0"/>
       </StackPanel>
 
-      <Grid Grid.Row="6" Margin="0,10,0,0">
+      <Grid Grid.Row="8" Margin="0,10,0,0">
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <Button Content="全选普通项"
                   Style="{StaticResource GhostButtonStyle}"
@@ -237,7 +381,7 @@
                   Click="OnClear"
                   IsEnabled="{Binding IsNotBusy}"/>
         </StackPanel>
-        <Button Content="确认送入回收站"
+        <Button Content="{Binding CommitButtonText}"
                 Style="{StaticResource AccentButtonStyle}"
                 HorizontalAlignment="Right"
                 Click="OnConfirm"
